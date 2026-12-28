@@ -1,10 +1,10 @@
-# kasane
+# sekiso
 
 3Dプリントの作品・印刷結果・フィラメントを管理し、印刷の進捗確認と開始までできる個人用アプリ
 
-- 公開URL: https://kasane.gucchii.com/
+- 公開URL: https://sekiso.gucchii.com/
 - 種別: Next.js + DB（本番ポート `3101`・PM2）
-- データベース: `app_kasane`（共有MariaDB）
+- データベース: `app_sekiso`（共有MariaDB）
 
 このリポジトリは issue-deck の「新規アプリを立ち上げる」が作成し、CI・デプロイ・
 マルチエージェント運用の雛形をコミットした状態で始まっています。

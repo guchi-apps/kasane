@@ -1,5 +1,5 @@
 /**
- * リクエストの公開オリジン（例: `https://kasane.gucchii.com`）を返す。
+ * リクエストの公開オリジン（例: `https://sekiso.gucchii.com`）を返す。
  *
  * Next.js 16の `request.url` は待受アドレス（`http://localhost:<PORT>`）を返し、ブラウザが送った
  * `Host` を反映しない。リバースプロキシ配下の本番でこれを使うと、OAuthの戻り先が実在しないURLに
@@ -25,7 +25,7 @@ export function safeNextPath(value: string | null, fallback = "/"): string {
   if (!value || !value.startsWith("/")) {
     return fallback;
   }
-  const base = "http://kasane.invalid";
+  const base = "http://sekiso.invalid";
   try {
     const url = new URL(value, base);
     // `/..//evil.example` は同一オリジンに解決されるが、パスは `//evil.example` になり、

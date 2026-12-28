@@ -1,4 +1,4 @@
-# kasane 固有ルール
+# sekiso 固有ルール
 
 このリポジトリで作業するClaude Codeエージェント向けのルール。
 
@@ -15,11 +15,11 @@
 
 | 項目 | 値 |
 |---|---|
-| 公開URL | https://kasane.gucchii.com/ |
+| 公開URL | https://sekiso.gucchii.com/ |
 | 種別 | Next.js + DB |
 | 本番ポート | `3101` |
 | プロセス管理 | PM2 |
-| データベース | `app_kasane`（共有MariaDB） |
+| データベース | `app_sekiso`（共有MariaDB） |
 
 3Dプリントの作品・印刷結果・フィラメントを管理し、印刷の進捗確認と開始までできる個人用アプリ
 
@@ -61,7 +61,7 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `authenticated` を確かめる**
 - **本番のログイン戻り先の確認**: アカウントを使わずに確かめられる。`/auth/signin` の転送先を開いて
   `state` を取り、Supabaseの `/auth/v1/callback?state=…&error=access_denied` を呼ぶ。転送先が
-  `https://kasane.gucchii.com/auth/callback` なら、戻り先は許可されている
+  `https://sekiso.gucchii.com/auth/callback` なら、戻り先は許可されている
 - **ログアウト**: `src/lib/auth-signout.ts` の `signOutThisApp()` を使う。引数なしの `signOut()` は、
   同じSupabaseを使う他アプリ・他端末までログアウトさせる
 - **開発用ログイン**: `POST /api/dev/login`（`src/lib/dev-login.ts`）。`NODE_ENV=production` または
@@ -177,7 +177,7 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新／`
 
 自動修復系（`claude-ci-fix.yml`・`claude-conflict-resolve.yml`・`claude-pr-repair.yml`・
 `claude-review-develop.yml`・`claude-review-fix.yml`・`deploy-retry.yml`）はまだ置かれていない。issue-deckの画面
-（設定＞フリート運用）から`guchi-apps/kasane`へ配れる。
+（設定＞フリート運用）から`guchi-apps/sekiso`へ配れる。
 
 **callerに書ける`with:`は、参照しているタグ時点の再利用ワークフローが持つ入力だけ。**
 宣言されていない入力を渡すとワークフローの読み込み自体が失敗する。

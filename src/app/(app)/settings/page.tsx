@@ -3,7 +3,7 @@ import packageJson from "../../../../package.json";
 import { getCurrentUser } from "@/lib/auth";
 import { APP_CHANGELOG } from "@/lib/changelog";
 
-export const metadata: Metadata = { title: "設定 | kasane" };
+export const metadata: Metadata = { title: "設定 | sekiso" };
 
 export default async function SettingsPage() {
   const current = await getCurrentUser();

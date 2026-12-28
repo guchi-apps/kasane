@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "kasane",
+  title: "sekiso",
   description:
     "3Dプリントの作品・印刷結果・フィラメントを管理し、印刷の進捗確認と開始までできる個人用アプリ",
-  applicationName: "kasane",
-  appleWebApp: { capable: true, title: "kasane", statusBarStyle: "default" },
+  applicationName: "sekiso",
+  appleWebApp: { capable: true, title: "sekiso", statusBarStyle: "default" },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
