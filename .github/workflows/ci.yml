@@ -58,7 +58,7 @@ jobs:
         env:
           NODE_ENV: production
           # ビルドは外部サービスへ接続しないため、いずれもCI専用のプレースホルダーでよい。
-          DATABASE_URL: mysql://placeholder:placeholder@127.0.0.1:3306/app_kasane
+          DATABASE_URL: mysql://placeholder:placeholder@127.0.0.1:3306/app_sekiso
           NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
 
@@ -103,7 +103,7 @@ jobs:
         continue-on-error: true
         env:
           DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
-          NOTIFY_APP: kasane
+          NOTIFY_APP: sekiso
           NOTIFY_KIND: CI
           NOTIFY_STATUS: ${{ steps.status.outputs.result }}
           NOTIFY_JOB: ${{ steps.status.outputs.jobs }}

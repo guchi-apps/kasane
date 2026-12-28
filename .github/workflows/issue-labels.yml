@@ -1,11 +1,11 @@
 name: Issue Labels
 
 # Issueの進捗（Project Status）の状態遷移をイベント駆動で保証するワークフローの、
-# kasane側のトリガー定義。
+# sekiso側のトリガー定義。
 #
 # ジョブ本体はguchi-apps/issue-deckのreusable-issue-labels.ymlにあり、ここでは`uses:`で参照する
 # だけにしている。呼ばれる側でも`github`コンテキストは呼び出し元（このリポジトリ）のものになる
-# ため、ジョブ定義側にkasane固有の書き換えは不要。
+# ため、ジョブ定義側にsekiso固有の書き換えは不要。
 #
 # **このファイルはissue-deckの画面の「新規アプリを立ち上げる」が置いた雛形である**
 # （guchi-apps/issue-deck#2247）。参照はタグ固定で、上げるときは

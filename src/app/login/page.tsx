@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center">
-        <h1 className="text-2xl font-bold">kasane</h1>
+        <h1 className="text-2xl font-bold">sekiso</h1>
         <p className="mt-2 text-sm text-slate-600">3Dプリントの作品とフィラメントの記録</p>
         {message && (
           <p role="alert" className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">

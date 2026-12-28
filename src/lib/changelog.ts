@@ -27,4 +27,11 @@ export type ChangelogEntry = {
  *
  * 新しい順に並べる。
  */
-export const APP_CHANGELOG: ChangelogEntry[] = [];
+export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "0.1.1",
+    date: "2026-12-29",
+    changes: [
+      "アプリ名を「kasane」から「sekiso」に変更し、アイコンも新しくしました。ログイン後の戻り先の確認を厳しくし、ログイン状態を確かめてから画面のデータを表示するようにしました。",
+    ],
+  },];

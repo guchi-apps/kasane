@@ -1,4 +1,4 @@
-# kasane 固有ルール
+# sekiso 固有ルール
 
 このリポジトリで作業するClaude Codeエージェント向けのルール。
 
@@ -15,11 +15,11 @@
 
 | 項目 | 値 |
 |---|---|
-| 公開URL | https://kasane.gucchii.com/ |
+| 公開URL | https://sekiso.gucchii.com/ |
 | 種別 | Next.js + DB |
 | 本番ポート | `3101` |
 | プロセス管理 | PM2 |
-| データベース | `app_kasane`（共有MariaDB） |
+| データベース | `app_sekiso`（共有MariaDB） |
 
 3Dプリントの作品・印刷結果・フィラメントを管理し、印刷の進捗確認と開始までできる個人用アプリ
 
@@ -55,6 +55,18 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **認証**: Supabase Auth（Google）。使えるのは `ALLOWED_GOOGLE_EMAILS` のアカウントだけで、
   未設定なら全員を拒否する。`src/proxy.ts` は**全経路を既定で保護**し、ログイン前に要るものだけを
   `matcher` で除外している。`public/` のファイルをログイン前に配るときは、除外へ足す
+- **ページ側の認証**: ログイン状態を確認できないとき、`src/proxy.ts` は画面の表示（GET）を通す。
+  レイアウトとページは別々に描画されるので、レイアウトの分岐だけではページのデータ取得は止まらない。
+  **ページとServer Actionは、データを読み書きする前に `getCurrentUser()` で
+  `authenticated` を確かめる**
+- **本番のログイン戻り先の確認**: アカウントを使わずに確かめられる。`/auth/signin` の転送先を開いて
+  `state` を取り、Supabaseの `/auth/v1/callback?state=…&error=access_denied` を呼ぶ。転送先が
+  `https://sekiso.gucchii.com/auth/callback` なら、戻り先は許可されている
+- **公開できたかの確認**: 公開URLの200・3xxだけで判断しない。同じポートで別の版（改名前のアプリなど）が
+  残っていても応答が返る。`/api/app-version` の `sha` が、公開した `main` のコミットと一致することを
+  確かめる
+- **アプリ名・鍵・DB名を変えたとき**: 1Passwordを直しただけではデプロイに効かない。
+  `scripts/sync-github-secrets.sh` でGitHubへ同期する
 - **ログアウト**: `src/lib/auth-signout.ts` の `signOutThisApp()` を使う。引数なしの `signOut()` は、
   同じSupabaseを使う他アプリ・他端末までログアウトさせる
 - **開発用ログイン**: `POST /api/dev/login`（`src/lib/dev-login.ts`）。`NODE_ENV=production` または
@@ -170,7 +182,7 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新／`
 
 自動修復系（`claude-ci-fix.yml`・`claude-conflict-resolve.yml`・`claude-pr-repair.yml`・
 `claude-review-develop.yml`・`claude-review-fix.yml`・`deploy-retry.yml`）はまだ置かれていない。issue-deckの画面
-（設定＞フリート運用）から`guchi-apps/kasane`へ配れる。
+（設定＞フリート運用）から`guchi-apps/sekiso`へ配れる。
 
 **callerに書ける`with:`は、参照しているタグ時点の再利用ワークフローが持つ入力だけ。**
 宣言されていない入力を渡すとワークフローの読み込み自体が失敗する。
