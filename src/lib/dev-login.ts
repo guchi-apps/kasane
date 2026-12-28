@@ -6,7 +6,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * 本番で有効にならないよう `NODE_ENV` とシークレットの有無で二重に塞ぐ。片方だけ緩めないこと。
  */
 export const DEV_LOGIN_COOKIE_NAME = "ci_login_bypass";
-const DEV_LOGIN_EMAIL = "dev-login@kasane.local";
+const DEV_LOGIN_EMAIL = "dev-login@sekiso.local";
 
 function getSecret(): string | null {
   if (process.env.NODE_ENV === "production") return null;

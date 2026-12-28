@@ -17,7 +17,7 @@ test("開発環境でシークレットがあるときだけ有効になる", ()
   env.CI_LOGIN_BYPASS_SECRET = "secret";
   const value = devLoginCookieValue();
   assert.ok(value);
-  assert.equal(verifyDevLoginCookie(value), "dev-login@kasane.local");
+  assert.equal(verifyDevLoginCookie(value), "dev-login@sekiso.local");
   assert.equal(verifyDevLoginCookie("wrong"), null);
   assert.equal(verifyDevLoginCookie("0".repeat(value.length)), null);
   assert.equal(verifyDevLoginCookie(undefined), null);

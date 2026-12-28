@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <header className="bg-slate-900 pt-[env(safe-area-inset-top)] text-white">
         <nav className="mx-auto flex max-w-3xl items-center justify-between px-4">
           <Link href="/" className="py-3 text-lg font-bold">
-            kasane
+            sekiso
           </Link>
           <Link href="/settings" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
             設定

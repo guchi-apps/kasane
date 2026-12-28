@@ -10,8 +10,8 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "kasane",
-    short_name: "kasane",
+    name: "sekiso",
+    short_name: "sekiso",
     description: "3Dプリントの作品・印刷結果・フィラメントを管理し、印刷の進捗確認と開始までできる個人用アプリ",
     start_url: "/",
     display: "standalone",

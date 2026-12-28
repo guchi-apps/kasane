@@ -3,9 +3,9 @@ import { test } from "node:test";
 import { getRequestOrigin, safeNextPath } from "./request-origin.ts";
 
 test("プロキシが渡すHostとプロトコルから公開オリジンを組み立てる", () => {
-  const headers = { host: "kasane.gucchii.com", "x-forwarded-proto": "https, http" };
+  const headers = { host: "sekiso.gucchii.com", "x-forwarded-proto": "https, http" };
   const request = new Request("http://localhost:3101/login", { headers });
-  assert.equal(getRequestOrigin(request), "https://kasane.gucchii.com");
+  assert.equal(getRequestOrigin(request), "https://sekiso.gucchii.com");
 });
 
 test("アプリ内のパスはそのまま通す", () => {
