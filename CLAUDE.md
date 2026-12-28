@@ -35,6 +35,7 @@
 ```bash
 pnpm lint
 pnpm typecheck
+pnpm test
 pnpm build:ci
 ```
 
@@ -48,6 +49,21 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 
 **型チェック・Lintが通ることと、実際の動作が正しいことは別。** 振る舞いが変わる変更では
 両方を確かめる。
+
+## アプリの構成
+
+- **認証**: Supabase Auth（Google）。使えるのは `ALLOWED_GOOGLE_EMAILS` のアカウントだけで、
+  未設定なら全員を拒否する。`src/proxy.ts` は**全経路を既定で保護**し、ログイン前に要るものだけを
+  `matcher` で除外している。`public/` のファイルをログイン前に配るときは、除外へ足す
+- **ログアウト**: `src/lib/auth-signout.ts` の `signOutThisApp()` を使う。引数なしの `signOut()` は、
+  同じSupabaseを使う他アプリ・他端末までログアウトさせる
+- **開発用ログイン**: `POST /api/dev/login`（`src/lib/dev-login.ts`）。`NODE_ENV=production` または
+  `CI_LOGIN_BYPASS_SECRET` が空なら404。手順はREADMEの「開発」
+- **ログイン後の画面**は `src/app/(app)/` に置く。`layout.tsx` の `dynamic = "force-dynamic"` は外さない。
+  レイアウトがCookieを読んでいても、これが無いと `next build` がページを実行してDBへ接続しに行く
+- **DB**: テーブルを足したら `pnpm db:migrate:dev` でマイグレーションを作り、画面の確認に要るデータを
+  `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
+- **アイコン**（`public/icon*`・`apple-icon.png`）は暫定。SVGから `rsvg-convert` で書き出している
 
 ## 依存関係の追加
 
