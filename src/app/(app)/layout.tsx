@@ -27,9 +27,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="py-3 text-lg font-bold">
             sekiso
           </Link>
-          <Link href="/settings" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
-            設定
-          </Link>
+          <div className="flex">
+            <Link href="/filament" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
+              フィラメント
+            </Link>
+            <Link href="/settings" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
+              設定
+            </Link>
+          </div>
         </nav>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
