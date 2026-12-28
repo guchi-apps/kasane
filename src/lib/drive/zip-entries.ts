@@ -1,8 +1,11 @@
 // ZIP（3MF）の目次だけを部分取得して、中のファイル名を読む。全体はダウンロードしない。
 
+import { inflateRawSync } from "node:zlib";
+
 /** 先頭から start バイト目〜 end バイト目（両端を含む）を返す。 */
 export type ReadRange = (start: number, end: number) => Promise<Buffer>;
 
+const LOCAL_SIGNATURE = 0x04034b50;
 const END_SIGNATURE = 0x06054b50;
 const ZIP64_LOCATOR_SIGNATURE = 0x07064b50;
 const ZIP64_END_SIGNATURE = 0x06064b50;
@@ -11,7 +14,13 @@ const ENTRY_SIGNATURE = 0x02014b50;
 const TAIL_LENGTH = 22 + 0xffff + 20;
 const MAX_DIRECTORY_LENGTH = 8 * 1024 * 1024;
 
+export type ZipEntry = { name: string; method: number; compressedSize: number; offset: number };
+
 export async function listZipEntries(size: number, read: ReadRange): Promise<string[]> {
+  return (await readZipDirectory(size, read)).map((entry) => entry.name);
+}
+
+export async function readZipDirectory(size: number, read: ReadRange): Promise<ZipEntry[]> {
   if (size < 22) throw new Error("not a zip file");
   const tailStart = Math.max(0, size - TAIL_LENGTH);
   const tail = await read(tailStart, size - 1);
@@ -37,16 +46,34 @@ export async function listZipEntries(size: number, read: ReadRange): Promise<str
   if (length === 0) return [];
 
   const directory = await read(offset, offset + length - 1);
-  const names: string[] = [];
+  const entries: ZipEntry[] = [];
   let position = 0;
   while (position + 46 <= directory.length && directory.readUInt32LE(position) === ENTRY_SIGNATURE) {
     const nameLength = directory.readUInt16LE(position + 28);
     const extraLength = directory.readUInt16LE(position + 30);
     const commentLength = directory.readUInt16LE(position + 32);
-    names.push(directory.toString("utf8", position + 46, position + 46 + nameLength));
+    entries.push({
+      name: directory.toString("utf8", position + 46, position + 46 + nameLength),
+      method: directory.readUInt16LE(position + 10),
+      compressedSize: directory.readUInt32LE(position + 20),
+      offset: directory.readUInt32LE(position + 42),
+    });
     position += 46 + nameLength + extraLength + commentLength;
   }
-  return names;
+  return entries;
+}
+
+/** 1つのファイルだけを取り出す。大きすぎるもの・対応しない圧縮は失敗にする。 */
+export async function readZipEntry(entry: ZipEntry, read: ReadRange, maxLength: number): Promise<Buffer> {
+  if (entry.compressedSize > maxLength || (entry.method !== 0 && entry.method !== 8)) {
+    throw new Error("unsupported zip entry");
+  }
+  const header = await read(entry.offset, entry.offset + 29);
+  if (header.readUInt32LE(0) !== LOCAL_SIGNATURE) throw new Error("zip local header not found");
+  const start = entry.offset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
+  if (entry.compressedSize === 0) return Buffer.alloc(0);
+  const data = await read(start, start + entry.compressedSize - 1);
+  return entry.method === 0 ? data : inflateRawSync(data, { maxOutputLength: maxLength });
 }
 
 /** スライス済みの3MFは、プレートごとのG-codeを持つ。 */

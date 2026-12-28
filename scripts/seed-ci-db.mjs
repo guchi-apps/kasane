@@ -32,6 +32,32 @@ try {
     });
   }
 
+  // 3D表示と編集・統合の確認用。中身は開発サーバーが作る架空の箱（src/lib/works/dev-files.ts）
+  const others = [
+    { driveFileId: "seed-3", name: "サンプルのクリップ", category: "サンプル", type: "stl", printed: true },
+    { driveFileId: "seed-4", name: "サンプルの部品", category: "", type: "sldprt", printed: false },
+  ];
+  for (const { driveFileId, name, category, type, printed } of others) {
+    if (await prisma.workFile.findUnique({ where: { driveFileId } })) continue;
+    await prisma.work.create({
+      data: {
+        name,
+        category,
+        printed,
+        files: {
+          create: {
+            driveFileId,
+            path: `${category ? `${category}/` : ""}${name}.${type}`,
+            type,
+            size: 1024,
+            modifiedAt: new Date("2026-01-01"),
+            sliced: false,
+          },
+        },
+      },
+    });
+  }
+
   // 画面確認用のフィラメント（架空）。使用中・計量あり・残りわずか・使い切りの4つの状態を置く
   const spools = [
     { id: "seed-white", name: "サンプル PLA (ホワイト)", material: "PLA", color: "#F4F4F2", tareG: 152 },

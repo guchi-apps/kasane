@@ -33,12 +33,27 @@ model Work {
   /// 3D Builds のリンク
   buildsUrl      String?  @db.VarChar(2048)
   memo           String?  @db.Text
+  /// 印刷したことがあるか。画面で手で切り替える
+  printed        Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  files WorkFile[]
+  files     WorkFile[]
+  thumbnail WorkThumbnail?
 
   @@map("works")
+}
+
+/// 作品一覧に出す画像。data が空なら「元ファイルに画像が無かった」。
+model WorkThumbnail {
+  workId    Int      @id
+  work      Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+  /// 元にしたファイルの `id:md5`。ファイルが変わったら作り直す
+  sourceKey String   @db.VarChar(64)
+  data      Bytes    @db.MediumBlob
+  updatedAt DateTime @updatedAt
+
+  @@map("work_thumbnails")
 }
 
 /// 作品のファイル。ドライブから消えても行は残し、present を false にする。
