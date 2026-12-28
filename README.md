@@ -29,6 +29,32 @@ curl -s -b cookies.txt http://localhost:3000/
 
 検証コマンドは `pnpm lint`・`pnpm typecheck`・`pnpm test`・`pnpm build:ci`。
 
+### DBを使うテスト
+
+`src/lib/filament/store.db.test.ts` は接続先を渡したときだけ動く（CIにはDBが無いのでとばされる）。
+中身を全部消すため、ローカルの `_test` で終わるDBを使う。
+
+```bash
+mysql -h127.0.0.1 -usekiso_dev -p -e 'CREATE DATABASE IF NOT EXISTS app_sekiso_test'
+url=mysql://sekiso_dev:sekiso_dev@127.0.0.1:3306/app_sekiso_test
+DATABASE_URL=$url pnpm db:migrate:deploy
+FILAMENT_TEST_DATABASE_URL=$url pnpm test
+```
+
+## フィラメントの取り込み（クラシオから）
+
+切り替え（#8）が終わるまで、フィラメントの正本はクラシオ。画面は `/filament/import`。
+
+1. 取り込むデータ: クラシオのDBの `app_settings` で、キー `filament_spools` の値（JSON）を書き出す。
+   `mysql --raw -N -e "SELECT setting_value FROM app_settings WHERE setting_key='filament_spools'" <DB名> > filament.json`
+2. 照合用（任意）: クラシオをPCのブラウザで開き、開発者ツールのネットワークで `/api/filament` の応答をコピーする
+3. 「内容を確認」で残量とクラシオの値が一致することを見てから「取り込む」
+
+何度実行しても重複しない。取り込むスプールはファイルの内容に置き換わる。
+
+残量の計算は `src/lib/filament/calc.ts`。計算テストの期待値（`kurashio-remaining.json`）は、
+クラシオの `compute_remaining()` に架空のデータを通して作った。
+
 ## Googleドライブの取り込み
 
 対象フォルダの3Dデータ（SLDPRT / SLDASM / f3d / STL / STEP / 3MF）を、起動の30秒後と1時間ごとに取り込む。
