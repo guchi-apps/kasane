@@ -7,15 +7,27 @@
 - データベース: `app_kasane`（共有MariaDB）
 
 このリポジトリは issue-deck の「新規アプリを立ち上げる」が作成し、CI・デプロイ・
-マルチエージェント運用の雛形をコミットした状態で始まっています。中身の実装は
-「プロジェクトを初期化する」Issueから進めます。
+マルチエージェント運用の雛形をコミットした状態で始まっています。
 
 ## 開発
 
 ```bash
 pnpm install
+pnpm env:init            # .env.local を作る
+pnpm db:setup            # ローカルのMySQLにDBとユーザーを作る（sudo mysql を使う）
+pnpm db:migrate:deploy
+pnpm db:seed:dev         # ダミーデータと開発用ログインのシークレットを用意する
 pnpm dev
 ```
+
+`/login` の「開発用ダミーユーザーでログイン」から入れる。コマンドだけで確かめるときは次のとおり。
+
+```bash
+curl -s -c cookies.txt -X POST http://localhost:3000/api/dev/login
+curl -s -b cookies.txt http://localhost:3000/
+```
+
+検証コマンドは `pnpm lint`・`pnpm typecheck`・`pnpm test`・`pnpm build:ci`。
 
 ## 運用
 
