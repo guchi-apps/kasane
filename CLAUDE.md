@@ -78,6 +78,10 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、
   ドライブのAPIはGETだけ）。エラー文言・ログにフォルダID・ファイルID・メールアドレスを出さない。
   作品名・分類を編集する処理は `nameEdited` / `categoryEdited` を立てる（立てないと次の取り込みで戻る）
+- **作品の画面**（`src/app/(app)/works/`・`src/lib/works/`）: 手元にドライブは無いので、開発サーバーは
+  `driveFileId` が `seed-` で始まるファイルに架空の箱（`dev-files.ts`）を返す（本番では無効）。ドライブの
+  ファイルはメモリに溜めずに流す（本番のヒープ上限は128MB）。3MFの解析は `DOMParser` を使うので
+  Workerへ出せない。一覧は3Dモデルを読まず、`work_thumbnails` の画像を使う
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
   改行を含む鍵はbase64にする
 - **プリンター**: DeskMini の `collector/`（Python。テストは `python3 -m unittest discover -s collector`）が

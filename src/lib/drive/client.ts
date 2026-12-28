@@ -31,7 +31,7 @@ export function readDriveConfig(
 
 async function request(url: string, init: RequestInit): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+    const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) });
     if (response.ok) return response;
     if (attempt >= 3 || (response.status !== 429 && response.status < 500)) {
       throw new DriveError(`Googleドライブの読み取りに失敗しました（HTTP ${response.status}）`);
@@ -64,6 +64,8 @@ async function fetchAccessToken({ email, privateKey }: DriveConfig): Promise<str
 export type DriveSource = {
   list(): Promise<DriveEntry[]>;
   read(driveFileId: string, start: number, end: number): Promise<Buffer>;
+  /** ファイル全体を、メモリに溜めずに流すための応答 */
+  download(driveFileId: string, signal?: AbortSignal): Promise<Response>;
 };
 
 type DriveFile = {
@@ -78,9 +80,9 @@ type DriveFile = {
 
 export function createDriveSource(config: DriveConfig): DriveSource {
   let token: Promise<string> | undefined;
-  const get = async (url: string, headers: Record<string, string> = {}) => {
+  const get = async (url: string, headers: Record<string, string> = {}, signal?: AbortSignal) => {
     token ??= fetchAccessToken(config);
-    return request(url, { headers: { ...headers, authorization: `Bearer ${await token}` } });
+    return request(url, { headers: { ...headers, authorization: `Bearer ${await token}` }, signal });
   };
 
   return {
@@ -147,6 +149,21 @@ export function createDriveSource(config: DriveConfig): DriveSource {
         throw new DriveError("Googleドライブが部分取得に応じませんでした");
       }
       return Buffer.from(await response.arrayBuffer());
+    },
+
+    async download(driveFileId, signal) {
+      // 時間切れは応答が返るまでに限る。本文は大きいファイルだと30秒を超えうる
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30_000);
+      try {
+        return await get(
+          `${API_URL}/${encodeURIComponent(driveFileId)}?alt=media&supportsAllDrives=true`,
+          {},
+          signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+        );
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

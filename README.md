@@ -79,9 +79,22 @@ journalctl --user -u sekiso-printer.service -f
 
 テストは `python3 -m unittest discover -s collector`（`paho-mqtt` が無くても動く）。
 
-初回の接続でプリンターの証明書を `~/.config/sekiso/printer-cert-<ポート>.pem` へ保存し、以後はその証明書の
-相手にしか繋がない。初回は接続先を確かめないので、`BAMBU_HOST` がプリンターを指す状態で起動する。
-プリンターの交換やファームウェア更新で証明書の検証に失敗するようになったら、このファイルを消して再起動する。
+初回の接続でプリンターの証明書を2つ保存し、以後はその証明書の相手にしか繋がない。
+
+- `~/.config/sekiso/printer-cert-8883.pem`（状態を読むMQTT）
+- `~/.config/sekiso/printer-cert-990.pem`（3MFを読むFTPS）
+
+保存するときは接続先を確かめないので、`BAMBU_HOST` がプリンターを指す状態で起動する。990番の取得に
+失敗すると警告が出て、次の接続か最初に3MFを読むときに取り直す。取り直すときも
+`BAMBU_HOST` がプリンターを指している必要がある。
+
+プリンターの交換やファームウェア更新で証明書の検証に失敗するようになったら、次のように2つとも消して
+再起動する。
+
+```bash
+rm -f ~/.config/sekiso/printer-cert-8883.pem ~/.config/sekiso/printer-cert-990.pem
+systemctl --user restart sekiso-printer.service
+```
 
 ## フィラメントの取り込み（クラシオから）
 
