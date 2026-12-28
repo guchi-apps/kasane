@@ -18,3 +18,62 @@ model AppSetting {
 
   @@map("app_settings")
 }
+
+/// フィラメントのスプール。残量は列に持たず、計量と使用量から毎回計算する（src/lib/filament/calc.ts）。
+/// 使用中のスプールは `app_settings` の `filament_active_spool`。
+model FilamentSpool {
+  id          String  @id @db.VarChar(64)
+  /// 登録した順
+  seq         Int     @unique @default(autoincrement())
+  name        String  @db.VarChar(60)
+  material    String  @db.VarChar(20)
+  color       String? @db.VarChar(7)
+  /// 日付は `YYYY-MM-DD` の文字列で持つ（タイムゾーンで日がずれないように）
+  purchasedOn String? @db.VarChar(10)
+  netG        Float
+  tareG       Float?
+  archived    Boolean @default(false)
+  memo        String  @db.Text
+
+  weighings FilamentWeighing[]
+  usages    FilamentUsage[]
+
+  @@map("filament_spools")
+}
+
+/// 秤で量った全体重量。記録のIDはスプール内でだけ一意（kurashio から取り込んだIDをそのまま使う）。
+model FilamentWeighing {
+  spoolId    String @db.VarChar(64)
+  id         String @db.VarChar(64)
+  /// 挿入順。日付と登録時刻が同じ記録は、後に入れたほうを新しいとみなす
+  seq        Int    @unique @default(autoincrement())
+  date       String @db.VarChar(10)
+  grossG     Float
+  /// `YYYY-MM-DDTHH:MM:SS+09:00`。不明は空文字。計算がこの文字列の大小で前後を決める
+  recordedAt String @db.VarChar(25)
+
+  spool FilamentSpool @relation(fields: [spoolId], references: [id], onDelete: Cascade)
+
+  @@id([spoolId, id])
+  @@map("filament_weighings")
+}
+
+/// 使用量。印刷の記録とは、あとから `(spoolId, id)` か `jobKey` でひも付ける。
+model FilamentUsage {
+  spoolId    String  @db.VarChar(64)
+  id         String  @db.VarChar(64)
+  seq        Int     @unique @default(autoincrement())
+  date       String  @db.VarChar(10)
+  grams      Float
+  note       String  @db.VarChar(60)
+  recordedAt String  @db.VarChar(25)
+  /// manual / auto / auto_estimate
+  source     String  @db.VarChar(20)
+  /// 自動記録のときの造形の識別子。同じ造形を二重に引かない
+  jobKey     String? @unique @db.VarChar(200)
+
+  spool FilamentSpool @relation(fields: [spoolId], references: [id], onDelete: Cascade)
+
+  @@id([spoolId, id])
+  @@map("filament_usages")
+}
