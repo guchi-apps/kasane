@@ -28,7 +28,10 @@ export function safeNextPath(value: string | null, fallback = "/"): string {
   const base = "http://kasane.invalid";
   try {
     const url = new URL(value, base);
-    return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : fallback;
+    // `/..//evil.example` は同一オリジンに解決されるが、パスは `//evil.example` になり、
+    // 単独でリダイレクト先に使うと別オリジンへ出る。解決した後のパスも確かめる。
+    if (url.origin !== base || url.pathname.startsWith("//")) return fallback;
+    return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return fallback;
   }
