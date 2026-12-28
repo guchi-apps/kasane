@@ -794,6 +794,18 @@ def build_tls_context(pem: str) -> ssl.SSLContext:
     return context
 
 
+def pin_ftps_certificate(host: str, directory: str = DEFAULT_CERT_DIRECTORY) -> None:
+    """3mf を読む FTPS の証明書も、MQTT と同じ時点で固定する。
+
+    最初の造形まで待つと、初回を信頼する時点が起動からずれる。
+    取れなくても状態の収集は止めない（次の接続か、3mf を読むときに取り直す）。
+    """
+    try:
+        pinned_certificate(host, FTPS_PORT, directory)
+    except (OSError, ValueError) as exc:
+        LOGGER.warning("Bambu: FTPS の証明書を固定できませんでした: %s", classify_connect_error(exc))
+
+
 def pushall_message() -> str:
     """状態の再要求。**印刷を操作するものではない**（読み取りのための唯一の送信）。"""
     return json.dumps(
@@ -893,6 +905,7 @@ class Session:
         self._client = client
         client.username_pw_set(MQTT_USERNAME, self._config["access_code"])
         client.tls_set_context(build_tls_context(pinned_certificate(self._config["host"])))
+        pin_ftps_certificate(self._config["host"])
         client.on_connect = self._on_connect
         client.on_message = self._on_message
         client.on_disconnect = self._on_disconnect

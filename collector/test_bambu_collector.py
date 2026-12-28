@@ -16,6 +16,7 @@ import re
 import ssl
 import subprocess
 import tempfile
+import threading
 import unittest
 import zipfile
 from unittest import mock
@@ -374,6 +375,39 @@ class TestPinnedCertificate(unittest.TestCase):
             _handshake(context, saved_cert, saved_key)
             with self.assertRaises(ssl.SSLCertVerificationError):
                 _handshake(context, other_cert, other_key)
+
+
+class TestPinFtpsCertificate(unittest.TestCase):
+    def test_both_certificates_are_pinned_before_connecting(self):
+        """3mf を読むまで待たず、MQTT に繋ぐ前に2つのポートを固定する。"""
+        config = {"host": "192.0.2.50", "serial": "SERIAL0001", "access_code": "12345678"}
+        session = bambu.Session(config, bambu.BambuMonitor(), mock.Mock(), threading.Event())
+        with mock.patch.object(bambu, "mqtt") as mqtt, mock.patch.object(bambu, "build_tls_context"):
+            with mock.patch.object(bambu, "pinned_certificate") as pinned:
+                mqtt.Client.return_value.connect.side_effect = OSError("stop here")
+                with self.assertRaises(OSError):
+                    session.run()
+
+        assert [call.args[1:2] or (bambu.MQTT_PORT,) for call in pinned.call_args_list] == [
+            (bambu.MQTT_PORT,),
+            (bambu.FTPS_PORT,),
+        ]
+
+    def test_saves_the_ftps_certificate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(bambu, "fetch_printer_certificate", return_value="ftps"):
+                bambu.pin_ftps_certificate("192.0.2.50", directory=directory)
+
+            saved = pathlib.Path(directory) / f"printer-cert-{bambu.FTPS_PORT}.pem"
+            assert saved.read_text(encoding="ascii") == "ftps"
+
+    def test_failure_does_not_stop_the_collector(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(bambu, "fetch_printer_certificate", side_effect=ConnectionRefusedError()):
+                with self.assertLogs("bambu_collector", "WARNING"):
+                    bambu.pin_ftps_certificate("192.0.2.50", directory=directory)
+
+            assert os.listdir(directory) == []
 
 
 def _handshake(client_context, cert, key):

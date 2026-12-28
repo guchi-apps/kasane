@@ -67,7 +67,7 @@ jobs:
         ^\.github/secrets-manifest\.tsv$ :: シークレット定義の変更 (.github/secrets-manifest.tsv)
         (^|/)requirements[^/]*\.txt$|(^|/)pyproject\.toml$|(^|/)Pipfile$ :: 依存関係の変更 (requirements*.txt, pyproject.toml, Pipfile)
         /package\.json$ :: ルート以外の依存関係の変更 (frontend/package.json など。dependency-checkはルートしか見ない)
-        ^src/proxy\.ts$|^src/lib/(auth[^/]*|dev-login|request-origin)\.ts$|^src/lib/supabase/|^src/app/api/dev/ :: 認証まわりの変更 (src/proxy.ts, src/lib/ の認証関連, src/app/api/dev/**)
+        ^src/proxy\.ts$|^src/lib/(auth[^/]*|dev-login|request-origin)\.ts$|^src/lib/supabase/|^src/lib/printer/token\.ts$|^src/app/api/(dev|printer)/ :: 認証まわりの変更 (src/proxy.ts, src/lib/ の認証関連, src/app/api/dev/**, src/app/api/printer/**)
       # 上の uses: と同じタグを指定する。片方だけ上げると新しいワークフローで
       # 古いプロンプトが使われる。
       prompts-ref: workflows/v61
