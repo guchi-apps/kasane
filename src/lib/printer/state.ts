@@ -14,6 +14,7 @@ export const MAX_REPORT_BYTES = 200_000;
 export const MAX_JOB_FILAMENT_BYTES = 20_000;
 const MAX_JOB_FILAMENTS = 16;
 const MAX_JOB_KEY_LENGTH = 200;
+const MAX_JOB_NAME_LENGTH = 255;
 
 /** `gcode_state` → 画面向けの状態。知らない値は "unknown" */
 const STATE_MAP: Record<string, PrinterState> = {
@@ -208,8 +209,10 @@ const grams = (value: unknown): number | null => {
  */
 export function normalizeJobFilament(raw: unknown, jobName: string | null): JobFilament | null {
   if (!isRaw(raw)) return null;
-  const jobKey = text(raw.job_key);
-  const name = text(raw.name);
+  // 比べる相手（ジョブ名）と記録する側（`recordAutoUsage`）と同じ整え方にする。
+  // 長すぎる jobKey は切り詰めずに捨てる（末尾の開始時刻が落ちると、別の造形と同じになる）
+  const jobKey = cleanText(raw.job_key, MAX_JOB_KEY_LENGTH + 1);
+  const name = cleanText(raw.name, MAX_JOB_NAME_LENGTH);
   if (!jobKey || jobKey.length > MAX_JOB_KEY_LENGTH || !name) return null;
   if (jobName !== null && name !== jobName) return null;
 
@@ -239,7 +242,7 @@ export function buildSnapshot(report: Raw, observedAt: Date, jobFilament?: unkno
   const percent = integer(report.mc_percent);
   const printError = integer(report.print_error);
   const speed = integer(report.spd_lvl);
-  const name = cleanText(text(report.subtask_name) ?? text(report.gcode_file), 255) || null;
+  const name = cleanText(text(report.subtask_name) ?? text(report.gcode_file), MAX_JOB_NAME_LENGTH) || null;
   const hms: Snapshot["errors"]["hms"] = [];
   for (const item of Array.isArray(report.hms) ? report.hms : []) {
     if (!isRaw(item)) continue;

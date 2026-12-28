@@ -79,6 +79,10 @@ journalctl --user -u sekiso-printer.service -f
 
 テストは `python3 -m unittest discover -s collector`（`paho-mqtt` が無くても動く）。
 
+初回の接続でプリンターの証明書を `~/.config/sekiso/printer-cert-<ポート>.pem` へ保存し、以後はその証明書の
+相手にしか繋がない。初回は接続先を確かめないので、`BAMBU_HOST` がプリンターを指す状態で起動する。
+プリンターの交換やファームウェア更新で証明書の検証に失敗するようになったら、このファイルを消して再起動する。
+
 ## フィラメントの取り込み（クラシオから）
 
 切り替え（#8）が終わるまで、フィラメントの正本はクラシオ。画面は `/filament/import`。

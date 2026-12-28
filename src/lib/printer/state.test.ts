@@ -213,6 +213,13 @@ test("造形の使用量の読み取り", () => {
   for (const raw of unusable) assert.equal(snap({}, raw).job.filament, null, JSON.stringify(raw));
 });
 
+test("全角文字・連続する空白を含む名前でも、使用量を読む", () => {
+  const name = "ケース（大）　　ｖ２.3mf";
+  const filament = snap({ subtask_name: name }, jobFilament(24.41, name)).job.filament;
+  assert.equal(filament?.name, "ケース(大) v2.3mf");
+  assert.equal(filament?.jobKey, "ケース(大) v2.3mf@2026-09-21T11:20:00+09:00");
+});
+
 test("引く量：完了は予定値、停止は進捗率で按分した概算", () => {
   const running = snap({ gcode_state: "RUNNING" });
   assert.deepEqual(detectUsage(running, snap({}, jobFilament())), {

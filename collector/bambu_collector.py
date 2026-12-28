@@ -11,7 +11,7 @@ DeskMini の systemd user service として常駐させる（`collector/sekiso-p
 接続
 - `bblp` ＋ LANアクセスコードで `8883`（TLS）へ繋ぎ、`device/<serial>/report` を購読する
 - **LAN Only Mode は有効にしない**（Bambuアカウントとの紐付けが切れる）
-- プリンター自身の証明書を信頼の起点にし、ホスト名の検証だけを省く
+- 初回に保存したプリンターの証明書だけを信頼し、ホスト名の検証は省く
 
 `pushall`
 - `report` は差分で届くので、接続直後に `pushall` を1回要求して全状態を受け取る
@@ -62,6 +62,8 @@ DEFAULT_API_URL = "https://sekiso.gucchii.com/api/printer/state"
 DEFAULT_ENV_FILE = "~/.config/sekiso/printer.env"
 #: 最後に pushall を要求した時刻を残すファイル（再起動をまたいで間隔を守る）
 DEFAULT_PUSHALL_FILE = "~/.local/state/sekiso/last-pushall"
+#: 初回に取得した証明書（`printer-cert-<ポート>.pem`）の保存先
+DEFAULT_CERT_DIRECTORY = "~/.config/sekiso"
 
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
@@ -699,7 +701,7 @@ def read_filaments_from_3mf(data: bytes) -> Optional[list]:
 
 def download_3mf(host: str, access_code: str, paths: Sequence[str]) -> Optional[bytes]:
     """プリンターSDから3mfを読む（**読み取りのみ**）。候補の順に試し、最初に見つかったものを返す。"""
-    context = build_tls_context(fetch_printer_certificate(host, FTPS_PORT))
+    context = build_tls_context(pinned_certificate(host, FTPS_PORT))
     ftp = ImplicitFTPTLS(context=context)
     try:
         ftp.connect(host, FTPS_PORT, timeout=FTPS_TIMEOUT)
@@ -750,14 +752,39 @@ def fetch_job_filaments(config: Dict[str, str], name: str) -> Optional[list]:
 
 
 def fetch_printer_certificate(host: str, port: int = MQTT_PORT) -> str:
-    """プリンター自身の証明書（PEM）を取る。BBL CA の自己署名なので、これを信頼の起点にする。"""
+    """接続先が出す証明書（PEM）を**検証せずに**取る。初回の保存にだけ使う。"""
     return ssl.get_server_certificate((host, port), timeout=CONNECT_TIMEOUT)
+
+
+def pinned_certificate(host: str, port: int = MQTT_PORT, directory: str = DEFAULT_CERT_DIRECTORY) -> str:
+    """信頼する証明書を返す。初回に取得して保存し、以後は保存したものだけを使う。
+
+    保存済みのファイルがあるのに読めないときは、取り直さずに失敗させる。
+    プリンターの証明書が正しく変わったときは、人がファイルを消して取り直す。
+    """
+    path = os.path.join(os.path.expanduser(directory), f"printer-cert-{port}.pem")
+    try:
+        with open(path, encoding="ascii") as handle:
+            pem = handle.read()
+    except FileNotFoundError:
+        pem = fetch_printer_certificate(host, port)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        # 書きかけのファイルを残さない
+        with open(path + ".tmp", "w", encoding="ascii") as handle:
+            handle.write(pem)
+        os.replace(path + ".tmp", path)
+        LOGGER.warning("Bambu: 証明書を保存しました。以後はこの証明書だけを信頼します: %s", path)
+    # 空のまま `build_tls_context` へ渡すと、OSの認証局を信頼してしまう
+    if not pem.strip():
+        raise ssl.SSLCertVerificationError("保存した証明書が空です")
+    return pem
 
 
 def build_tls_context(pem: str) -> ssl.SSLContext:
     """プリンターの証明書だけを信頼し、ホスト名の検証は省く（IPで繋ぐため）。
 
-    証明書は検証する（`CERT_REQUIRED`）ので、繋ぎ先が別の機器なら失敗する。
+    証明書は検証する（`CERT_REQUIRED`）ので、保存した証明書と違う機器へは繋がらない
+    （`pem` は `pinned_certificate` のもの）。
     プリンターが送ってくる証明書は末端のもので、発行元（BBL CA）は付いてこないため、
     末端を信頼の起点にできる `VERIFY_X509_PARTIAL_CHAIN` が要る。
     """
@@ -865,7 +892,7 @@ class Session:
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, protocol=mqtt.MQTTv311)
         self._client = client
         client.username_pw_set(MQTT_USERNAME, self._config["access_code"])
-        client.tls_set_context(build_tls_context(fetch_printer_certificate(self._config["host"])))
+        client.tls_set_context(build_tls_context(pinned_certificate(self._config["host"])))
         client.on_connect = self._on_connect
         client.on_message = self._on_message
         client.on_disconnect = self._on_disconnect
