@@ -1,0 +1,58 @@
+import type { Print } from "@prisma/client";
+import { formatGrams } from "@/lib/filament/format";
+import { formatDateTime } from "./format";
+
+const STATUS = {
+  printing: ["印刷中", "bg-slate-900 text-white"],
+  finished: ["完了", "bg-emerald-100 text-emerald-800"],
+  stopped: ["停止", "bg-amber-100 text-amber-800"],
+  unknown: ["結果不明", "bg-slate-300"],
+} as const;
+
+/** `usageKeys` はいま在庫に残っている自動記録。無ければ、引いた記録は取り消されている */
+export function PrintList({ prints, usageKeys, now }: { prints: Print[]; usageKeys: Set<string>; now: Date }) {
+  return (
+    <section>
+      <h2 className="font-bold">最近の印刷</h2>
+      {prints.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-600">印刷の記録はまだありません。</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white px-4">
+          {prints.map((print) => {
+            const [label, tone] = STATUS[print.status as keyof typeof STATUS] ?? STATUS.unknown;
+            return (
+              <li key={print.id} className="py-3">
+                <div className="flex items-center gap-2">
+                  <span className={`shrink-0 rounded-full px-3 py-0.5 text-xs font-bold ${tone}`}>{label}</span>
+                  <b className="min-w-0 flex-1 text-sm break-words">{print.jobName}</b>
+                  <span className="shrink-0 text-sm font-bold tabular-nums">{amount(print, usageKeys)}</span>
+                </div>
+                <p className="mt-1 text-xs text-slate-600">{detail(print, now)}</p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function amount(print: Print, usageKeys: Set<string>) {
+  if (print.usedG === null || print.usageKey === null) return null;
+  if (!usageKeys.has(print.usageKey)) return <span className="text-xs font-normal">取り消し済み</span>;
+  return (
+    <>
+      −{formatGrams(print.usedG)} g{print.estimated && <span className="ml-1 text-xs font-normal">概算</span>}
+    </>
+  );
+}
+
+function detail(print: Print, now: Date): string {
+  const start = formatDateTime(print.startedAt, now);
+  if (print.status === "printing") return `${start} 開始`;
+  if (print.status === "unknown") return `${start} 開始・終わりを確認できませんでした（使用量は引いていません）`;
+  const parts = [print.endedAt ? `${start} – ${formatDateTime(print.endedAt, now)}` : start];
+  if (print.status === "stopped" && print.progress !== null) parts[0] += `（${print.progress}%）`;
+  parts.push(print.usedG !== null ? (print.spoolName ?? "") : "使用量は引いていません");
+  return parts.filter(Boolean).join("・");
+}

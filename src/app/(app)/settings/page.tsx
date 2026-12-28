@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import packageJson from "../../../../package.json";
 import { getCurrentUser } from "@/lib/auth";
 import { APP_CHANGELOG } from "@/lib/changelog";
+import { DriveImportSection } from "./drive-import-section";
 
 export const metadata: Metadata = { title: "設定 | sekiso" };
 
@@ -10,7 +11,7 @@ export default async function SettingsPage() {
   if (current.status !== "authenticated") return null;
 
   return (
-    <>
+    <div className="mx-auto max-w-3xl">
       <h1 className="text-xl font-bold">設定</h1>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
@@ -29,6 +30,8 @@ export default async function SettingsPage() {
           </form>
         </div>
       </section>
+
+      <DriveImportSection />
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="font-semibold">更新履歴</h2>
@@ -59,6 +62,6 @@ export default async function SettingsPage() {
           </article>
         ))}
       </section>
-    </>
+    </div>
   );
 }

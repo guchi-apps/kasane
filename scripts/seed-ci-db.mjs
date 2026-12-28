@@ -16,6 +16,104 @@ try {
     create: { key: "seeded", value: "dev" },
     update: { value: "dev" },
   });
+  // 画面の確認用の架空の作品。
+  const work =
+    (await prisma.work.findFirst({ where: { name: "サンプルの箱" } })) ??
+    (await prisma.work.create({ data: { name: "サンプルの箱", category: "サンプル" } }));
+  const sample = [
+    { driveFileId: "seed-1", path: "サンプル/サンプルの箱_v1.stl", type: "stl", present: false },
+    { driveFileId: "seed-2", path: "サンプル/サンプルの箱_v2.3mf", type: "3mf", present: true },
+  ];
+  for (const file of sample) {
+    await prisma.workFile.upsert({
+      where: { driveFileId: file.driveFileId },
+      create: { ...file, workId: work.id, size: 1024, modifiedAt: new Date("2026-01-01"), sliced: false },
+      update: {},
+    });
+  }
+
+  // 画面確認用のフィラメント（架空）。使用中・計量あり・残りわずか・使い切りの4つの状態を置く
+  const spools = [
+    { id: "seed-white", name: "サンプル PLA (ホワイト)", material: "PLA", color: "#F4F4F2", tareG: 152 },
+    { id: "seed-black", name: "サンプル PETG (ブラック)", material: "PETG", color: "#2B2B2B", tareG: null },
+    { id: "seed-red", name: "サンプル PLA (レッド)", material: "PLA", color: "#D64545", tareG: 200, netG: 500 },
+    { id: "seed-done", name: "サンプル TPU", material: "TPU", color: null, tareG: null, archived: true },
+  ];
+  for (const spool of spools) {
+    const data = { netG: 1000, archived: false, memo: "", ...spool };
+    await prisma.filamentSpool.upsert({ where: { id: spool.id }, create: data, update: data });
+  }
+  const recordedAt = "2026-09-14T10:00:00+09:00";
+  for (const [spoolId, grossG] of [["seed-white", 611], ["seed-red", 240]]) {
+    const data = { spoolId, id: "seed-w", date: "2026-09-14", grossG, recordedAt };
+    await prisma.filamentWeighing.upsert({
+      where: { spoolId_id: { spoolId, id: "seed-w" } },
+      create: data,
+      update: data,
+    });
+  }
+  const usage = {
+    spoolId: "seed-white",
+    id: "seed-u",
+    date: "2026-09-18",
+    grams: 26.4,
+    note: "テスト造形",
+    recordedAt: "2026-09-18T20:00:00+09:00",
+    source: "manual",
+  };
+  await prisma.filamentUsage.upsert({
+    where: { spoolId_id: { spoolId: usage.spoolId, id: usage.id } },
+    create: usage,
+    update: usage,
+  });
+  await prisma.appSetting.upsert({
+    where: { key: "filament_active_spool" },
+    create: { key: "filament_active_spool", value: "seed-white" },
+    update: { value: "seed-white" },
+  });
+  // 画面確認用の印刷の記録と最新の状態（架空）。状態は投入から180秒で「不明」の表示に変わる
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000);
+  const jst = (date) => `${new Date(date.getTime() + 9 * 3_600_000).toISOString().slice(0, 19)}+09:00`;
+  const prints = [
+    { id: 1, jobName: "サンプル 箱のふた", status: "unknown", startedAt: ago(2880), progress: 12 },
+    { id: 2, jobName: "サンプル フック", status: "stopped", startedAt: ago(1500), endedAt: ago(1474), progress: 42 },
+    { id: 3, jobName: "サンプル スタンド", status: "finished", startedAt: ago(300), endedAt: ago(212), progress: 100 },
+    { id: 4, jobName: "サンプル ケーブルクリップ", status: "printing", startedAt: ago(55), progress: 42 },
+  ];
+  for (const print of prints) {
+    await prisma.print.upsert({ where: { id: print.id }, create: print, update: print });
+  }
+  const snapshot = {
+    state: "printing",
+    rawState: "RUNNING",
+    job: {
+      name: "サンプル ケーブルクリップ",
+      progressPercent: 42,
+      layer: 63,
+      totalLayers: 150,
+      remainingMinutes: 78,
+      estimatedFinishAt: jst(ago(-78)),
+      filament: { jobKey: "seed", name: "サンプル ケーブルクリップ", totalGrams: 24.4, filaments: [] },
+    },
+    nozzle: { temperature: 219.8, target: 220 },
+    bed: { temperature: 55, target: 55 },
+    speed: { level: 2, mode: "standard" },
+    ams: { connected: false, units: [], activeSource: "external", activeSlot: null, externalSpool: null },
+    errors: { printError: null, hms: [] },
+  };
+  const value = JSON.stringify({
+    receivedAt: jst(new Date()),
+    connected: true,
+    lastMessageAt: jst(new Date()),
+    gap: false,
+    snapshot,
+    acknowledged: false,
+  });
+  await prisma.appSetting.upsert({
+    where: { key: "printer_state" },
+    create: { key: "printer_state", value },
+    update: { value },
+  });
   console.log("ダミーデータを投入しました。");
 } finally {
   await prisma.$disconnect();

@@ -119,6 +119,9 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_PROJECT_URL }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
       ALLOWED_GOOGLE_EMAILS: ${{ secrets.ALLOWED_GOOGLE_EMAILS }}
+      GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+      PRINTER_INGEST_TOKEN: ${{ secrets.PRINTER_INGEST_TOKEN }}
 
     steps:
       - name: Checkout code
@@ -191,6 +194,9 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_PROJECT_URL }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
       ALLOWED_GOOGLE_EMAILS: ${{ secrets.ALLOWED_GOOGLE_EMAILS }}
+      GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+      PRINTER_INGEST_TOKEN: ${{ secrets.PRINTER_INGEST_TOKEN }}
 
     steps:
       - name: Checkout code
@@ -243,6 +249,9 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           ALLOWED_GOOGLE_EMAILS: ${{ env.ALLOWED_GOOGLE_EMAILS }}
+          GOOGLE_SERVICE_ACCOUNT_KEY: ${{ env.GOOGLE_SERVICE_ACCOUNT_KEY }}
+          DRIVE_FOLDER_ID: ${{ env.DRIVE_FOLDER_ID }}
+          PRINTER_INGEST_TOKEN: ${{ env.PRINTER_INGEST_TOKEN }}
         run: |
           {
             printf '%s\n' "NODE_ENV=production" "PORT=3101"
@@ -252,6 +261,9 @@ jobs:
             printf '%s\n' "NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}"
             printf '%s\n' "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}"
             printf '%s\n' "ALLOWED_GOOGLE_EMAILS=${ALLOWED_GOOGLE_EMAILS}"
+            printf '%s\n' "GOOGLE_SERVICE_ACCOUNT_KEY=${GOOGLE_SERVICE_ACCOUNT_KEY}"
+            printf '%s\n' "DRIVE_FOLDER_ID=${DRIVE_FOLDER_ID}"
+            printf '%s\n' "PRINTER_INGEST_TOKEN=${PRINTER_INGEST_TOKEN}"
           } | ssh -p "${SSH_PORT}" "${USERNAME}@${HOST}" env
 
       - name: Deploy and restart

@@ -29,6 +29,89 @@ curl -s -b cookies.txt http://localhost:3000/
 
 検証コマンドは `pnpm lint`・`pnpm typecheck`・`pnpm test`・`pnpm build:ci`。
 
+### DBを使うテスト
+
+`src/lib/filament/store.db.test.ts` は接続先を渡したときだけ動く（CIにはDBが無いのでとばされる）。
+中身を全部消すため、ローカルの `_test` で終わるDBを使う。
+
+```bash
+mysql -h127.0.0.1 -usekiso_dev -p -e 'CREATE DATABASE IF NOT EXISTS app_sekiso_test'
+url=mysql://sekiso_dev:sekiso_dev@127.0.0.1:3306/app_sekiso_test
+DATABASE_URL=$url pnpm db:migrate:deploy
+FILAMENT_TEST_DATABASE_URL=$url pnpm test
+```
+
+プリンター側（`src/lib/printer/store.db.test.ts`）は、並行して走るので別のDBを使う。
+
+```bash
+mysql -h127.0.0.1 -usekiso_dev -p -e 'CREATE DATABASE IF NOT EXISTS app_sekiso_printer_test'
+url=mysql://sekiso_dev:sekiso_dev@127.0.0.1:3306/app_sekiso_printer_test
+DATABASE_URL=$url pnpm db:migrate:deploy
+PRINTER_TEST_DATABASE_URL=$url pnpm test
+```
+
+## プリンターの状態
+
+VPSはプリンターと同じLANにいないので、DeskMini の常駐プログラム（`collector/`）がプリンターから読み、
+`POST /api/printer/state` へ送る。**読み取りだけで、印刷の操作はしない。** 画面はホーム。
+
+- 受け口は `Authorization: Bearer <PRINTER_INGEST_TOKEN>` で認証する。未設定なら閉じる
+- 最後の受信から180秒を超えると「現在の状態は不明」にする
+- 完了は3MFの予定値、停止は進捗率で按分した概算を、使用中のスプールから引く。1色で、プリンターから
+  3MFを読めた印刷だけ。収集が止まっていた間に終わった印刷は「結果不明」にして引かない
+
+### 収集プログラムを動かす（DeskMini）
+
+**クラシオからの切り替え（#8）までは起動しない。** クラシオの収集と二重に動くと、同じ印刷を両方が引き、
+`pushall` の間隔も割れる。
+
+```bash
+cd ~/apps/sekiso
+python3 -m venv collector/.venv
+collector/.venv/bin/pip install -r collector/requirements.txt
+mkdir -p ~/.config/sekiso && cp collector/printer.env.example ~/.config/sekiso/printer.env
+chmod 600 ~/.config/sekiso/printer.env      # 実値を入れる
+collector/.venv/bin/python collector/bambu_collector.py --dry-run --once 30 -v
+cp collector/sekiso-printer.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now sekiso-printer.service
+journalctl --user -u sekiso-printer.service -f
+```
+
+テストは `python3 -m unittest discover -s collector`（`paho-mqtt` が無くても動く）。
+
+初回の接続でプリンターの証明書を `~/.config/sekiso/printer-cert-<ポート>.pem` へ保存し、以後はその証明書の
+相手にしか繋がない。初回は接続先を確かめないので、`BAMBU_HOST` がプリンターを指す状態で起動する。
+プリンターの交換やファームウェア更新で証明書の検証に失敗するようになったら、このファイルを消して再起動する。
+
+## フィラメントの取り込み（クラシオから）
+
+切り替え（#8）が終わるまで、フィラメントの正本はクラシオ。画面は `/filament/import`。
+
+1. 取り込むデータ: クラシオのDBの `app_settings` で、キー `filament_spools` の値（JSON）を書き出す。
+   `mysql --raw -N -e "SELECT setting_value FROM app_settings WHERE setting_key='filament_spools'" <DB名> > filament.json`
+2. 照合用（任意）: クラシオをPCのブラウザで開き、開発者ツールのネットワークで `/api/filament` の応答をコピーする
+3. 「内容を確認」で残量とクラシオの値が一致することを見てから「取り込む」
+
+何度実行しても重複しない。取り込むスプールはファイルの内容に置き換わる。
+
+残量の計算は `src/lib/filament/calc.ts`。計算テストの期待値（`kurashio-remaining.json`）は、
+クラシオの `compute_remaining()` に架空のデータを通して作った。
+
+## Googleドライブの取り込み
+
+対象フォルダの3Dデータ（SLDPRT / SLDASM / f3d / STL / STEP / 3MF）を、起動の30秒後と1時間ごとに取り込む。
+設定画面の「今すぐ取り込む」でも実行できる。ドライブは読み取るだけで、書き換えない。
+
+準備（1回だけ）:
+
+1. Google Cloudのプロジェクトで Google Drive API を有効にし、サービスアカウントを作って鍵（JSON）を発行する
+2. 対象フォルダを、サービスアカウントのメールアドレスへ「閲覧者」で共有する
+3. 次の2つを設定する（本番は1Passwordに登録して `scripts/sync-github-secrets.sh` で同期する）
+   - `GOOGLE_SERVICE_ACCOUNT_KEY`: 鍵ファイルをbase64の1行にしたもの（`base64 -w0 key.json`。macOSは `base64 -i key.json`）
+   - `DRIVE_FOLDER_ID`: フォルダのURLの `folders/` より後ろ
+
+鍵ファイル・フォルダID・メールアドレスは、このリポジトリやIssueに書かない。
+
 ## 運用
 
 - 日常の開発ブランチは `develop`。`main` は本番と一致するリリース用ブランチ
