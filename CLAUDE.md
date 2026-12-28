@@ -59,6 +59,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   レイアウトとページは別々に描画されるので、レイアウトの分岐だけではページのデータ取得は止まらない。
   **ページとServer Actionは、データを読み書きする前に `getCurrentUser()` で
   `authenticated` を確かめる**
+- **本番のログイン戻り先の確認**: アカウントを使わずに確かめられる。`/auth/signin` の転送先を開いて
+  `state` を取り、Supabaseの `/auth/v1/callback?state=…&error=access_denied` を呼ぶ。転送先が
+  `https://kasane.gucchii.com/auth/callback` なら、戻り先は許可されている
 - **ログアウト**: `src/lib/auth-signout.ts` の `signOutThisApp()` を使う。引数なしの `signOut()` は、
   同じSupabaseを使う他アプリ・他端末までログアウトさせる
 - **開発用ログイン**: `POST /api/dev/login`（`src/lib/dev-login.ts`）。`NODE_ENV=production` または
