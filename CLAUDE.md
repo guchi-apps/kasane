@@ -75,6 +75,11 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   レイアウトがCookieを読んでいても、これが無いと `next build` がページを実行してDBへ接続しに行く
 - **DB**: テーブルを足したら `pnpm db:migrate:dev` でマイグレーションを作り、画面の確認に要るデータを
   `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
+- **プリンター**: DeskMini の `collector/`（Python。テストは `python3 -m unittest discover -s collector`）が
+  `POST /api/printer/state` へ送る。この受け口は `proxy.ts` のログイン確認から除外し、専用トークンで認証する。
+  状態と `prints` の書き込みは、差し引きと同じトランザクションになるように `filamentStore.update()` の中で行う。
+  収集が途切れた印（`gap`）は全状態が届くまで持ち越す（再起動直後の `connected: false` で受信時刻が
+  更新され、止まっていた間の完了を「いま完了した」と扱ってしまうため）
 - **アイコン**（`public/icon*`・`apple-icon.png`）は暫定。SVGから `rsvg-convert` で書き出している
 
 ## 依存関係の追加

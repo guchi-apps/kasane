@@ -56,6 +56,49 @@ try {
     create: { key: "filament_active_spool", value: "seed-white" },
     update: { value: "seed-white" },
   });
+  // 画面確認用の印刷の記録と最新の状態（架空）。状態は投入から180秒で「不明」の表示に変わる
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000);
+  const jst = (date) => `${new Date(date.getTime() + 9 * 3_600_000).toISOString().slice(0, 19)}+09:00`;
+  const prints = [
+    { id: 1, jobName: "サンプル 箱のふた", status: "unknown", startedAt: ago(2880), progress: 12 },
+    { id: 2, jobName: "サンプル フック", status: "stopped", startedAt: ago(1500), endedAt: ago(1474), progress: 42 },
+    { id: 3, jobName: "サンプル スタンド", status: "finished", startedAt: ago(300), endedAt: ago(212), progress: 100 },
+    { id: 4, jobName: "サンプル ケーブルクリップ", status: "printing", startedAt: ago(55), progress: 42 },
+  ];
+  for (const print of prints) {
+    await prisma.print.upsert({ where: { id: print.id }, create: print, update: print });
+  }
+  const snapshot = {
+    state: "printing",
+    rawState: "RUNNING",
+    job: {
+      name: "サンプル ケーブルクリップ",
+      progressPercent: 42,
+      layer: 63,
+      totalLayers: 150,
+      remainingMinutes: 78,
+      estimatedFinishAt: jst(ago(-78)),
+      filament: { jobKey: "seed", name: "サンプル ケーブルクリップ", totalGrams: 24.4, filaments: [] },
+    },
+    nozzle: { temperature: 219.8, target: 220 },
+    bed: { temperature: 55, target: 55 },
+    speed: { level: 2, mode: "standard" },
+    ams: { connected: false, units: [], activeSource: "external", activeSlot: null, externalSpool: null },
+    errors: { printError: null, hms: [] },
+  };
+  const value = JSON.stringify({
+    receivedAt: jst(new Date()),
+    connected: true,
+    lastMessageAt: jst(new Date()),
+    gap: false,
+    snapshot,
+    acknowledged: false,
+  });
+  await prisma.appSetting.upsert({
+    where: { key: "printer_state" },
+    create: { key: "printer_state", value },
+    update: { value },
+  });
   console.log("ダミーデータを投入しました。");
 } finally {
   await prisma.$disconnect();

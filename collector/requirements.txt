@@ -1,0 +1,2 @@
+# Bambu Lab A1 mini の状態をローカルMQTTから読むための依存（DeskMini の collector/.venv にだけ入れる）
+paho-mqtt>=2.0,<3

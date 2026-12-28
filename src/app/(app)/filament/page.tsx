@@ -14,7 +14,7 @@ export default async function FilamentPage() {
   const spools = buildViews(await filamentStore.read());
 
   return (
-    <>
+    <div className="mx-auto max-w-3xl">
       <h1 className="text-xl font-bold">フィラメント</h1>
       {/* 日付の初期値と上限は、端末の時計ではなく日本時間の今日にする */}
       <FilamentBoard spools={spools} today={todayJst()} />
@@ -23,6 +23,6 @@ export default async function FilamentPage() {
           クラシオのデータを取り込む
         </Link>
       </p>
-    </>
+    </div>
   );
 }
