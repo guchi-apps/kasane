@@ -80,6 +80,11 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   作品名・分類を編集する処理は `nameEdited` / `categoryEdited` を立てる（立てないと次の取り込みで戻る）
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
   改行を含む鍵はbase64にする
+- **プリンター**: DeskMini の `collector/`（Python。テストは `python3 -m unittest discover -s collector`）が
+  `POST /api/printer/state` へ送る。この受け口は `proxy.ts` のログイン確認から除外し、専用トークンで認証する。
+  状態と `prints` の書き込みは、差し引きと同じトランザクションになるように `filamentStore.update()` の中で行う。
+  収集が途切れた印（`gap`）は全状態が届くまで持ち越す（再起動直後の `connected: false` で受信時刻が
+  更新され、止まっていた間の完了を「いま完了した」と扱ってしまうため）
 - **アイコン**（`public/icon*`・`apple-icon.png`）は暫定。SVGから `rsvg-convert` で書き出している
 
 ## 依存関係の追加
@@ -154,10 +159,20 @@ Statusを進めるのはissue-deckだけで、各ワークフローは進捗報�
 - 不要なforce push
 - 自分が作成したPull Requestの自己マージ
 
-## 自動マージ不可カテゴリ（`00.check-user`付与対象）
+## `develop`宛PRの自動マージ
+
+`claude-review-develop.yml`が判定し、問題が無ければCI（`lint-and-build`）の通過後に自動でマージする。
+方針は**`relaxed`**（`with:`に`merge-policy`を書かない。#24）で、次の変更は**該当するだけでは
+止めず、Claudeのレビューを必ず通す**。レビューで問題が見つかれば`00.check-user`が付いて止まる。
 
 認証・認可／DBスキーマ変更・マイグレーション／本番環境の設定／GitHub Actionsやデプロイ設定／
-Secretsや環境変数／課金・決済／大規模な依存関係の更新／`develop`→`main`のマージ。
+Secretsや環境変数／課金・決済／大規模な依存関係の更新
+
+- パス名から認証と判別できないファイルは、callerの`risk-paths`に挙げてある。認証まわりのファイルを
+  `src/lib/`などへ足したら、`risk-paths`も直す
+- `.github/workflows/**`を変えるPRはClaudeのレビューが実行されないため、別の手段で判定できなければ
+  人がマージする
+- **`develop`→`main`のマージは自動化しない。** 人がマージする
 
 ## PR本文テンプレート
 
@@ -185,9 +200,12 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新／`
   `deploy.yml`のタグ作成が落ちて本番デプロイが止まる（guchi-apps/issue-deck#2378）
 - `sync-secrets.yml` … 1Passwordから`.github/secrets-manifest.tsv`のとおりに同期する
 
+`claude-review-develop.yml` … `develop`宛PRのリスク判定・自動レビュー・自動マージ（上記）。
+
 自動修復系（`claude-ci-fix.yml`・`claude-conflict-resolve.yml`・`claude-pr-repair.yml`・
-`claude-review-develop.yml`・`claude-review-fix.yml`・`deploy-retry.yml`）はまだ置かれていない。issue-deckの画面
-（設定＞フリート運用）から`guchi-apps/sekiso`へ配れる。
+`claude-review-fix.yml`・`deploy-retry.yml`）はまだ置かれていない。issue-deckの画面
+（設定＞フリート運用）は、設定の写し元になるcaller（`claude-issue-dispatch.yml`か既存の修復系）が
+sekisoに無いため、**現状では配れない**（guchi-apps/issue-deck#6578）。
 
 **callerに書ける`with:`は、参照しているタグ時点の再利用ワークフローが持つ入力だけ。**
 宣言されていない入力を渡すとワークフローの読み込み自体が失敗する。

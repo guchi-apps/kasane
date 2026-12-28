@@ -41,6 +41,44 @@ DATABASE_URL=$url pnpm db:migrate:deploy
 FILAMENT_TEST_DATABASE_URL=$url pnpm test
 ```
 
+プリンター側（`src/lib/printer/store.db.test.ts`）は、並行して走るので別のDBを使う。
+
+```bash
+mysql -h127.0.0.1 -usekiso_dev -p -e 'CREATE DATABASE IF NOT EXISTS app_sekiso_printer_test'
+url=mysql://sekiso_dev:sekiso_dev@127.0.0.1:3306/app_sekiso_printer_test
+DATABASE_URL=$url pnpm db:migrate:deploy
+PRINTER_TEST_DATABASE_URL=$url pnpm test
+```
+
+## プリンターの状態
+
+VPSはプリンターと同じLANにいないので、DeskMini の常駐プログラム（`collector/`）がプリンターから読み、
+`POST /api/printer/state` へ送る。**読み取りだけで、印刷の操作はしない。** 画面はホーム。
+
+- 受け口は `Authorization: Bearer <PRINTER_INGEST_TOKEN>` で認証する。未設定なら閉じる
+- 最後の受信から180秒を超えると「現在の状態は不明」にする
+- 完了は3MFの予定値、停止は進捗率で按分した概算を、使用中のスプールから引く。1色で、プリンターから
+  3MFを読めた印刷だけ。収集が止まっていた間に終わった印刷は「結果不明」にして引かない
+
+### 収集プログラムを動かす（DeskMini）
+
+**クラシオからの切り替え（#8）までは起動しない。** クラシオの収集と二重に動くと、同じ印刷を両方が引き、
+`pushall` の間隔も割れる。
+
+```bash
+cd ~/apps/sekiso
+python3 -m venv collector/.venv
+collector/.venv/bin/pip install -r collector/requirements.txt
+mkdir -p ~/.config/sekiso && cp collector/printer.env.example ~/.config/sekiso/printer.env
+chmod 600 ~/.config/sekiso/printer.env      # 実値を入れる
+collector/.venv/bin/python collector/bambu_collector.py --dry-run --once 30 -v
+cp collector/sekiso-printer.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now sekiso-printer.service
+journalctl --user -u sekiso-printer.service -f
+```
+
+テストは `python3 -m unittest discover -s collector`（`paho-mqtt` が無くても動く）。
+
 ## フィラメントの取り込み（クラシオから）
 
 切り替え（#8）が終わるまで、フィラメントの正本はクラシオ。画面は `/filament/import`。

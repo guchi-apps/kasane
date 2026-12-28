@@ -1,0 +1,96 @@
+/**
+ * プリンターの状態と印刷の記録の読み書き。
+ *
+ * **書き込みはすべてフィラメントの `update()` の中で行う。** 状態の保存・印刷の記録・使用量の差し引きが
+ * 1つのトランザクションになり、途中で失敗しても遷移だけが消費されることがない。
+ * 受信と「取り出した」も同じロックで1本ずつになる。
+ *
+ * DBテストから直接読めるように、`@/` の別名と `lib/db.ts` は使わない。
+ */
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { recordAutoUsage, type AutoUsageOutcome } from "../filament/ops.ts";
+import type { createFilamentStore } from "../filament/store.ts";
+import { planPrint, type PrintPlan } from "./prints.ts";
+import { applyPost, type PrinterPost, type PrinterRecord, type TransitionEvent } from "./state.ts";
+
+/** 最新の状態を1件だけ持つ `app_settings` のキー */
+const STATE_KEY = "printer_state";
+
+export type IngestResult = { events: TransitionEvent[]; filament?: AutoUsageOutcome };
+
+function parseRecord(value: string | undefined): PrinterRecord | null {
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as PrinterRecord;
+  } catch {
+    return null;
+  }
+}
+
+export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<typeof createFilamentStore>) {
+  async function load(db: Prisma.TransactionClient) {
+    const row = await db.appSetting.findUnique({ where: { key: STATE_KEY } });
+    return parseRecord(row?.value);
+  }
+
+  async function save(db: Prisma.TransactionClient, record: PrinterRecord) {
+    const value = JSON.stringify(record);
+    await db.appSetting.upsert({ where: { key: STATE_KEY }, create: { key: STATE_KEY, value }, update: { value } });
+  }
+
+  return {
+    read: () => load(prisma),
+
+    ingest(post: PrinterPost, now = new Date()): Promise<IngestResult> {
+      return filament.update(async (document, tx) => {
+        const { record, before, events, usage } = applyPost(await load(tx), post, now);
+        await save(tx, record);
+
+        let outcome: AutoUsageOutcome | undefined;
+        if (usage) {
+          outcome = recordAutoUsage(
+            document,
+            { grams: usage.grams, jobKey: usage.jobKey, jobName: usage.name, estimated: usage.estimated },
+            now,
+          );
+        }
+        if (!post.report || !record.snapshot) return { events, filament: outcome };
+
+        const open = await tx.print.findFirst({ where: { status: "printing" }, orderBy: { id: "desc" } });
+        const plan: PrintPlan = planPrint(open, before, record.snapshot);
+        if (open && plan.open) {
+          const deducted = plan.open.ended && outcome === "recorded" && usage ? usage : null;
+          const spool = deducted ? document.spools.find((item) => item.id === document.activeId) : undefined;
+          await tx.print.update({
+            where: { id: open.id },
+            data: {
+              status: plan.open.status,
+              progress: plan.open.progress,
+              endedAt: plan.open.ended ? now : undefined,
+              deduction: plan.open.ended ? outcome : undefined,
+              usedG: deducted?.grams,
+              estimated: deducted?.estimated,
+              usageKey: deducted?.jobKey,
+              spoolName: spool?.name,
+            },
+          });
+        }
+        if (plan.create) {
+          await tx.print.create({ data: { ...plan.create, status: "printing", startedAt: now } });
+        }
+        return { events, filament: outcome };
+      });
+    },
+
+    /** 「取り出した」。完了・停止のときだけ確認済みにする */
+    async acknowledge(): Promise<void> {
+      await filament.update(async (_document, tx) => {
+        const record = await load(tx);
+        const state = record?.snapshot?.state;
+        if (record && (state === "finished" || state === "failed")) await save(tx, { ...record, acknowledged: true });
+      });
+    },
+
+    recentPrints: (limit = 10) => prisma.print.findMany({ orderBy: { id: "desc" }, take: limit }),
+  };
+}

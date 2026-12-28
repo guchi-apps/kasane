@@ -124,3 +124,28 @@ model FilamentUsage {
   @@id([spoolId, id])
   @@map("filament_usages")
 }
+
+/// 印刷1回の記録。最新のプリンター状態は `app_settings` の `printer_state`。
+model Print {
+  id        Int       @id @default(autoincrement())
+  jobName   String    @db.VarChar(255)
+  /// printing / finished / stopped / unknown（収集が止まっていた間に終わったなど）
+  status    String    @db.VarChar(16)
+  startedAt DateTime
+  endedAt   DateTime?
+  progress  Int?
+  /// 使用中のスプールから引いた量
+  usedG     Float?
+  /// 進捗率で按分した概算
+  estimated Boolean   @default(false)
+  /// 引いた記録（`filament_usages.jobKey`）。取り消されたかはこれで分かる
+  usageKey  String?   @db.VarChar(200)
+  spoolName String?   @db.VarChar(60)
+  /// 差し引きの結果（recorded / duplicate / no_active_spool / invalid）
+  deduction String?   @db.VarChar(20)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status])
+  @@map("prints")
+}
