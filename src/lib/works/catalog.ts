@@ -46,6 +46,18 @@ export function pickThumbnailSource<T extends SourceFile>(files: T[]): T | null 
 
 export const sourceKeyOf = (file: Pick<SourceFile, "id" | "md5">) => `${file.id}:${file.md5 ?? ""}`;
 
+/**
+ * ブラウザが描いた画像を保存してよいか。3MFは、中に画像が無いと確かめて記録した後だけ
+ * （読み取りに失敗しただけのときは、次の表示で3MFを読み直せるように保存しない）。
+ */
+export function acceptsRendered(
+  source: Pick<SourceFile, "id" | "md5" | "type">,
+  stored: { sourceKey: string; data: Uint8Array } | null,
+): boolean {
+  if (stored?.sourceKey === sourceKeyOf(source)) return stored.data.length === 0;
+  return source.type !== "3mf";
+}
+
 /** 現存するものを先に、新しい順に並べる。 */
 export function sortFiles<T extends SourceFile>(files: T[]): T[] {
   return [...files].sort(

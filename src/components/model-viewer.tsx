@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Scene } from "./model-scene";
 
 type Status =
@@ -48,7 +48,11 @@ export function ModelViewer({
   const [dimensions, setDimensions] = useState(true);
   const [attempt, setAttempt] = useState(0);
 
+  // 送り先は読み込み始めの値を使う。effectの依存に入れると、保存や統合の後の再描画でモデルを読み直してしまう
+  const uploadUrl = useEffectEvent(() => thumbnailUrl);
+
   useEffect(() => {
+    const target = uploadUrl();
     const controller = new AbortController();
     const { signal } = controller;
     let current: Scene | null = null;
@@ -63,9 +67,9 @@ export function ModelViewer({
       current = createScene(container.current!);
       scene.current = current;
       setStatus({ kind: "ready", size: current.show(model) });
-      if (thumbnailUrl) {
+      if (target) {
         const image = await current.capture();
-        if (image) await fetch(thumbnailUrl, { method: "POST", body: image }).catch(() => {});
+        if (image) await fetch(target, { method: "POST", body: image }).catch(() => {});
       }
     })().catch((error: unknown) => {
       if (signal.aborted) return;
@@ -77,7 +81,7 @@ export function ModelViewer({
       current?.dispose();
       scene.current = null;
     };
-  }, [url, type, thumbnailUrl, attempt]);
+  }, [url, type, attempt]);
 
   return (
     <div className="relative h-full overflow-hidden bg-[#252b33] text-sm text-slate-200">

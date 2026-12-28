@@ -192,7 +192,7 @@ export function WorkView({
   work,
   files,
   initialFileId,
-  needsThumbnail,
+  thumbnailUrl,
   categories,
   others,
 }: {
@@ -200,7 +200,8 @@ export function WorkView({
   work: WorkFields;
   files: FileRow[];
   initialFileId: number | null;
-  needsThumbnail: boolean;
+  /** initialFileIdのファイルを描いた画像の送り先。要らなければ null */
+  thumbnailUrl: string | null;
   categories: string[];
   others: { id: number; label: string }[];
 }) {
@@ -235,7 +236,7 @@ export function WorkView({
               url={`/api/files/${selected.id}`}
               type={selected.type}
               size={selected.size}
-              thumbnailUrl={needsThumbnail ? `/api/works/${workId}/thumbnail` : null}
+              thumbnailUrl={selected.id === initialFileId ? thumbnailUrl : null}
             />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#252b33] p-4 text-center text-sm text-slate-200">
