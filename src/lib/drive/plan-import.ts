@@ -77,7 +77,11 @@ export function fileTypeOf(fileName: string): FileType | null {
 /** 拡張子と末尾の `_v2` などを除いた名前と、その版。 */
 export function parseFileName(fileName: string): { stem: string; version: string | null } {
   const dot = fileName.lastIndexOf(".");
-  const base = (dot > 0 ? fileName.slice(0, dot) : fileName).normalize("NFC").trim();
+  // スライス済みの書き出しは `名前.gcode.3mf` になるので、`.gcode` も拡張子として除く
+  const base = (dot > 0 ? fileName.slice(0, dot) : fileName)
+    .replace(/\.gcode$/i, "")
+    .normalize("NFC")
+    .trim();
   const match = /^(.*?)[ _-]+[vV](\d+(?:\.\d+)*)$/.exec(base);
   if (!match || !match[1]) return { stem: base, version: null };
   return { stem: match[1], version: `v${match[2]}` };

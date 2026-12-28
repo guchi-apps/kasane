@@ -61,6 +61,7 @@ function seeded(): Store {
 test("拡張子と末尾の版を除いて作品名にする", () => {
   assert.deepEqual(parseFileName("箱_v2.stl"), { stem: "箱", version: "v2" });
   assert.deepEqual(parseFileName("箱 V1.2.step"), { stem: "箱", version: "v1.2" });
+  assert.deepEqual(parseFileName("箱_v2.gcode.3mf"), { stem: "箱", version: "v2" });
   assert.deepEqual(parseFileName("rev2.stl"), { stem: "rev2", version: null });
   assert.deepEqual(parseFileName("_v3.stl"), { stem: "_v3", version: null });
 });
