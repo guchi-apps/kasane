@@ -349,14 +349,66 @@ class TestConfigAndErrors(unittest.TestCase):
         assert context.check_hostname is False
 
 
+class TestPinnedCertificate(unittest.TestCase):
+    def test_first_certificate_is_saved_and_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(bambu, "fetch_printer_certificate", side_effect=["first", "second"]) as fetch:
+                assert bambu.pinned_certificate("192.0.2.50", directory=directory) == "first"
+                assert bambu.pinned_certificate("192.0.2.50", directory=directory) == "first"
+
+        assert fetch.call_count == 1
+
+    def test_empty_saved_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (pathlib.Path(directory) / f"printer-cert-{bambu.MQTT_PORT}.pem").write_text("", encoding="ascii")
+
+            with self.assertRaises(ssl.SSLCertVerificationError):
+                bambu.pinned_certificate("192.0.2.50", directory=directory)
+
+    def test_refuses_to_connect_to_another_certificate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            saved_key, saved_cert = _self_signed_files(directory, "saved")
+            other_key, other_cert = _self_signed_files(directory, "other")
+            context = bambu.build_tls_context(pathlib.Path(saved_cert).read_text(encoding="ascii"))
+
+            _handshake(context, saved_cert, saved_key)
+            with self.assertRaises(ssl.SSLCertVerificationError):
+                _handshake(context, other_cert, other_key)
+
+
+def _handshake(client_context, cert, key):
+    """ソケットを使わず、メモリ上で TLS のハンドシェイクをする。"""
+    server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_context.load_cert_chain(cert, key)
+    to_client, to_server = ssl.MemoryBIO(), ssl.MemoryBIO()
+    client = client_context.wrap_bio(to_client, to_server)
+    server = server_context.wrap_bio(to_server, to_client, server_side=True)
+    pending = [client, server]
+    for _ in range(10):
+        for side in list(pending):
+            try:
+                side.do_handshake()
+                pending.remove(side)
+            except ssl.SSLWantReadError:
+                pass
+        if not pending:
+            return
+    raise AssertionError("ハンドシェイクが終わりません")
+
+
+def _self_signed_files(directory, name):
+    key, cert = os.path.join(directory, f"{name}-key.pem"), os.path.join(directory, f"{name}-cert.pem")
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+         "-subj", "/CN=test", "-keyout", key, "-out", cert],
+        check=True, capture_output=True,
+    )
+    return key, cert
+
+
 def _self_signed_pem() -> str:
     with tempfile.TemporaryDirectory() as directory:
-        key, cert = os.path.join(directory, "key.pem"), os.path.join(directory, "cert.pem")
-        subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-             "-subj", "/CN=test", "-keyout", key, "-out", cert],
-            check=True, capture_output=True,
-        )
+        _, cert = _self_signed_files(directory, "test")
         return pathlib.Path(cert).read_text(encoding="ascii")
 
 
