@@ -1,0 +1,339 @@
+name: Deploy to Production
+
+# mainへのpushでVPSへ配る。**このファイルはissue-deckの画面の「新規アプリを立ち上げる」が
+# 置いた雛形である**（guchi-apps/issue-deck#2247）。
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-kasane-production
+  cancel-in-progress: true
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Create Git tag
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          HEAD_SHA=$(git rev-parse HEAD)
+
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            TAG_SHA=$(git rev-parse "$TAG")
+            if [ "$TAG_SHA" = "$HEAD_SHA" ]; then
+              echo "Tag ${TAG} already points to HEAD"
+              exit 0
+            fi
+            echo "::error::Tag ${TAG} already exists on ${TAG_SHA}, but HEAD is ${HEAD_SHA}. Bump package.json version before merging."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "$TAG"
+          git push origin "$TAG"
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [tag, deploy]
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect prerelease
+        id: meta
+        run: |
+          TAG="${{ needs.tag.outputs.tag }}"
+          if [[ "$TAG" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.tag.outputs.tag }}
+          generate_release_notes: true
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          skip_if_release_exists: true
+
+      - name: Convert release notes to task list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          # 項目ごとの確認をGitHub Release本文と連動させるため、箇条書きをタスクリストにする（#4374）。
+          # すでにタスクリストの行（- [ ] ・ - [x] ）は触らないので、再実行しても確認状態は変わらない。
+          gh release view "$TAG" --json body --jq .body | sed -E 's/^\* /- [ ] /' > release-body.md
+          gh release edit "$TAG" --notes-file release-body.md
+
+  build:
+    runs-on: ubuntu-latest
+    needs: tag
+
+    # GitHub側の値をここで明示的に渡す。以前は実行のたびに1Passwordから読んで
+    # いたが、サービスアカウントの日次レート制限を使い切ってフリート全体の
+    # デプロイが止まった（guchi-apps/issue-deck#1302）。SERVER_*・SHARED_DB_*・SUPABASE_*
+    # はorganizationの共通値。SSH_PRIVATE_KEYだけはこのアプリ専用の鍵（guchi-apps/issue-deck#3348）。
+    #
+    # このブロックは scripts/generate-workflow-env-block.sh で生成する（guchi-apps/issue-deck#1307）。
+    env:
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      HOST: ${{ secrets.SERVER_HOST }}
+      USERNAME: ${{ secrets.SERVER_USERNAME }}
+      SSH_PORT: ${{ secrets.SERVER_SSH_PORT }}
+      DB_HOST: ${{ secrets.SHARED_DB_HOST }}
+      DB_PORT: ${{ secrets.SHARED_DB_PORT }}
+      DB_USER: ${{ secrets.SHARED_DB_USER }}
+      DB_PASSWORD: ${{ secrets.SHARED_DB_PASSWORD }}
+      MIGRATE_DB_USER: ${{ secrets.SHARED_DB_MIGRATE_USER }}
+      MIGRATE_DB_PASSWORD: ${{ secrets.SHARED_DB_MIGRATE_PASSWORD }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_PROJECT_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      ALLOWED_GOOGLE_EMAILS: ${{ secrets.ALLOWED_GOOGLE_EMAILS }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Construct DATABASE_URL
+        run: bash scripts/construct-database-url.sh
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build:ci
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          # NEXT_PUBLIC_* はビルド時にバンドルへ埋め込まれるため、ここにも渡す。
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+
+      - name: Create archive
+        run: |
+          tar -czf deploy.tar.gz \
+            package.json \
+            pnpm-lock.yaml \
+            public \
+            .next \
+            prisma \
+            deploy \
+            next.config.mjs
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifact
+          path: deploy.tar.gz
+          if-no-files-found: error
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+
+    # GitHub側の値をここで明示的に渡す。以前は実行のたびに1Passwordから読んで
+    # いたが、サービスアカウントの日次レート制限を使い切ってフリート全体の
+    # デプロイが止まった（guchi-apps/issue-deck#1302）。SERVER_*・SHARED_DB_*・SUPABASE_*
+    # はorganizationの共通値。SSH_PRIVATE_KEYだけはこのアプリ専用の鍵（guchi-apps/issue-deck#3348）。
+    #
+    # このブロックは scripts/generate-workflow-env-block.sh で生成する（guchi-apps/issue-deck#1307）。
+    env:
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      HOST: ${{ secrets.SERVER_HOST }}
+      USERNAME: ${{ secrets.SERVER_USERNAME }}
+      SSH_PORT: ${{ secrets.SERVER_SSH_PORT }}
+      DB_HOST: ${{ secrets.SHARED_DB_HOST }}
+      DB_PORT: ${{ secrets.SHARED_DB_PORT }}
+      DB_USER: ${{ secrets.SHARED_DB_USER }}
+      DB_PASSWORD: ${{ secrets.SHARED_DB_PASSWORD }}
+      MIGRATE_DB_USER: ${{ secrets.SHARED_DB_MIGRATE_USER }}
+      MIGRATE_DB_PASSWORD: ${{ secrets.SHARED_DB_MIGRATE_PASSWORD }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_PROJECT_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      ALLOWED_GOOGLE_EMAILS: ${{ secrets.ALLOWED_GOOGLE_EMAILS }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: build-artifact
+          path: ./
+
+      - name: Construct DATABASE_URL
+        run: bash scripts/construct-database-url.sh
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ env.SSH_PRIVATE_KEY }}
+          known_hosts: placeholder
+          if_key_exists: replace
+
+      - name: Add known hosts
+        run: ssh-keyscan -p "${SSH_PORT}" -H "${HOST}" >> ~/.ssh/known_hosts
+        env:
+          HOST: ${{ env.HOST }}
+          SSH_PORT: ${{ env.SSH_PORT }}
+
+      # **VPSのgate（/usr/local/sbin/app-deploy-gate。guchi-apps/vps#275）へ渡す。**
+      # 鍵は「このアプリ専用」で、authorized_keysのcommand=が対象アプリを固定する。
+      # 任意のシェルコマンドは実行できず、upload・env・deployの3語だけが通る。
+      # 展開・.env更新・依存インストール・migrate・pm2・ヘルスチェックはgate側が行う。
+      - name: Upload archive
+        run: ssh -p "${SSH_PORT}" "${USERNAME}@${HOST}" upload < deploy.tar.gz
+        env:
+          HOST: ${{ env.HOST }}
+          USERNAME: ${{ env.USERNAME }}
+          SSH_PORT: ${{ env.SSH_PORT }}
+
+      - name: Send environment variables
+        env:
+          HOST: ${{ env.HOST }}
+          USERNAME: ${{ env.USERNAME }}
+          SSH_PORT: ${{ env.SSH_PORT }}
+          # 稼働中の版の確認に使う（guchi-apps/issue-deck#4712・#4732）。gateが.envのAPP_COMMIT_SHAと
+          # 稼働中の/api/app-versionのshaを照合する（guchi-apps/vps#298）。照合そのものはgate側が持つので、
+          # このファイルに照合の手順は書かない。コミットのSHAは公開情報なのでそのまま渡してよい
+          APP_COMMIT_SHA: ${{ github.sha }}
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          MIGRATE_DATABASE_URL: ${{ env.MIGRATE_DATABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          ALLOWED_GOOGLE_EMAILS: ${{ env.ALLOWED_GOOGLE_EMAILS }}
+        run: |
+          {
+            printf '%s\n' "NODE_ENV=production" "PORT=3101"
+            printf '%s\n' "APP_COMMIT_SHA=${APP_COMMIT_SHA}"
+            printf '%s\n' "DATABASE_URL=${DATABASE_URL}"
+            printf '%s\n' "MIGRATE_DATABASE_URL=${MIGRATE_DATABASE_URL}"
+            printf '%s\n' "NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}"
+            printf '%s\n' "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}"
+            printf '%s\n' "ALLOWED_GOOGLE_EMAILS=${ALLOWED_GOOGLE_EMAILS}"
+          } | ssh -p "${SSH_PORT}" "${USERNAME}@${HOST}" env
+
+      - name: Deploy and restart
+        run: ssh -p "${SSH_PORT}" "${USERNAME}@${HOST}" deploy
+        env:
+          HOST: ${{ env.HOST }}
+          USERNAME: ${{ env.USERNAME }}
+          SSH_PORT: ${{ env.SSH_PORT }}
+
+      # **deployジョブの成功は公開できたことを保証しない**（guchi-apps/issue-deck#2252）。
+      # 上のヘルスチェックが叩くのはVPS内の127.0.0.1で、ApacheのVirtualHostが無くても通る。
+      # ここで公開URLを外から引き、DNS・Apache・TLSまで通っているかを確かめる。
+      #
+      # **失敗させない。** certbot前・DNS未反映の初回デプロイは必ず落ちるため、
+      # 警告として出すだけにする（初回だけの分岐も持たない。2回目以降もApacheの設定や
+      # プロセスが壊れていれば拾えるほうがよい）。
+      - name: 公開URLの疎通を確認する（警告のみ）
+        continue-on-error: true
+        run: |
+          URL="https://kasane.gucchii.com/"
+          # 失敗時もcurl自身が %{http_code} に 000 を出す。パイプで 000 を足すと
+          # 2行になって数値比較が壊れるので、終了コードだけを握りつぶす
+          CODE=$(curl -sS -o /dev/null -w '%{http_code}' -I --max-time 20 "$URL") || true
+          [ -n "$CODE" ] || CODE=000
+          if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 400 ]; then
+            echo "$URL -> $CODE"
+          else
+            echo "::warning::$URL が開けませんでした（HTTP $CODE）。デプロイ自体は成功しています。DNSのAレコード・ApacheのVirtualHost・TLS証明書を確認してください。"
+          fi
+
+  notify:
+    runs-on: ubuntu-latest
+    needs: [tag, build, deploy]
+    if: always()
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Determine workflow status
+        id: status
+        run: |
+          tag="${{ needs.tag.result }}"
+          build="${{ needs.build.result }}"
+          deploy="${{ needs.deploy.result }}"
+          if [ "$tag" = "success" ] && [ "$build" = "success" ] && [ "$deploy" = "success" ]; then
+            result=success
+          elif [ "$tag" = "cancelled" ] || [ "$build" = "cancelled" ] || [ "$deploy" = "cancelled" ]; then
+            result=cancelled
+          else
+            result=failure
+          fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Discord に異常を通知
+        # 失敗・異常だけ送る（成功・キャンセルはスクリプトが送らない。guchi-apps/issue-deck#5057）。
+        if: always()
+        continue-on-error: true
+        env:
+          DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
+          NOTIFY_APP: kasane
+          NOTIFY_KIND: デプロイ
+          NOTIFY_STATUS: ${{ steps.status.outputs.result }}
+        run: bash .github/scripts/discord-alert.sh
+
+  notify-release:
+    runs-on: ubuntu-latest
+    needs: [tag, deploy, release]
+    if: always() && needs.release.result != 'skipped'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Discord に異常を通知
+        # 失敗・異常だけ送る（成功・キャンセルはスクリプトが送らない。guchi-apps/issue-deck#5057）。
+        if: always()
+        continue-on-error: true
+        env:
+          DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
+          NOTIFY_APP: kasane
+          NOTIFY_KIND: リリース
+          NOTIFY_STATUS: ${{ needs.release.result }}
+          NOTIFY_VERSION: ${{ needs.tag.outputs.tag }}
+        run: bash .github/scripts/discord-alert.sh
