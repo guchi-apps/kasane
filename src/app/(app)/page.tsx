@@ -1,21 +1,47 @@
 import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 import { buildViews } from "@/lib/filament/calc";
 import { filamentStore } from "@/lib/filament/server";
 import { printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
+import { pickThumbnailSource, sourceKeyOf } from "@/lib/works/catalog";
 import { AutoRefresh } from "./printer/auto-refresh";
 import { PrintList } from "./printer/print-list";
 import { StatusCard } from "./printer/status-card";
+import { WorksList, type WorkCard } from "./works/works-list";
+
+// サムネイル本体は読まない。画像のURLに元ファイルと保存時刻の印を付けて、変わったら取り直させる
+async function listWorks(): Promise<WorkCard[]> {
+  const works = await prisma.work.findMany({
+    include: { files: true, thumbnail: { select: { updatedAt: true } } },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+  });
+  return works.map((work) => {
+    const source = pickThumbnailSource(work.files);
+    const version = source && `${sourceKeyOf(source)}-${work.thumbnail?.updatedAt.getTime() ?? 0}`;
+    const { id, name, category, purpose, memo, printed } = work;
+    return {
+      id,
+      name,
+      category,
+      purpose,
+      memo,
+      printed,
+      thumbnail: version && `/api/works/${id}/thumbnail?v=${encodeURIComponent(version)}`,
+    };
+  });
+}
 
 export default async function HomePage() {
   // 表示の出し分けはレイアウトが受け持つ。ここではデータを読ませないことだけを担う。
   const current = await getCurrentUser();
   if (current.status !== "authenticated") return null;
 
-  const [record, prints, document] = await Promise.all([
+  const [record, prints, document, works] = await Promise.all([
     printerStore.read(),
     printerStore.recentPrints(),
     filamentStore.read(),
+    listWorks(),
   ]);
   const now = new Date();
   const spool = buildViews(document).find((item) => item.active);
@@ -29,9 +55,8 @@ export default async function HomePage() {
         <StatusCard view={buildView(record, now)} spool={spool} />
         <PrintList prints={prints} usageKeys={usageKeys} now={now} />
       </div>
-      {/* 作品一覧（#4）ができるまでの仮の欄 */}
-      <h2 className="mt-6 font-bold">作品</h2>
-      <p className="mt-2 text-sm text-slate-600">作品の一覧は準備中です。</p>
+      <h2 className="mt-6 text-xl font-bold">作品</h2>
+      <WorksList works={works} />
     </>
   );
 }
