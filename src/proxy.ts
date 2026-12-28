@@ -15,8 +15,9 @@ export default async function proxy(request: NextRequest) {
   const isApi = request.nextUrl.pathname.startsWith("/api/");
   let denied: NextResponse;
   if (isRetryableAuthError(error)) {
-    // 画面は通し、(app)/layout.tsx が同じ基準で判定して「確認できない」と表示する。
-    if (!isApi) return response;
+    // 画面の表示は通し、(app)/layout.tsx が同じ基準で判定して「確認できない」と表示する。
+    // データは各ページが getCurrentUser() で確かめてから読む。Server Actionの呼び出し（POST）は通さない。
+    if (!isApi && request.method === "GET") return response;
     denied = NextResponse.json({ error: "auth_unavailable" }, { status: 503 });
   } else if (isApi) {
     denied = NextResponse.json({ error: "unauthorized" }, { status: 401 });

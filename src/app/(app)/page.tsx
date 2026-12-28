@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
 // 作品一覧（#4）ができるまでの仮のトップ画面。初回デプロイでDBまで届いているかを見られるように、
@@ -13,6 +14,10 @@ async function isDatabaseReady(): Promise<boolean> {
 }
 
 export default async function HomePage() {
+  // 表示の出し分けはレイアウトが受け持つ。ここではデータを読ませないことだけを担う。
+  const current = await getCurrentUser();
+  if (current.status !== "authenticated") return null;
+
   const ready = await isDatabaseReady();
 
   return (
