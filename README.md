@@ -29,6 +29,21 @@ curl -s -b cookies.txt http://localhost:3000/
 
 検証コマンドは `pnpm lint`・`pnpm typecheck`・`pnpm test`・`pnpm build:ci`。
 
+## Googleドライブの取り込み
+
+対象フォルダの3Dデータ（SLDPRT / SLDASM / f3d / STL / STEP / 3MF）を、起動の30秒後と1時間ごとに取り込む。
+設定画面の「今すぐ取り込む」でも実行できる。ドライブは読み取るだけで、書き換えない。
+
+準備（1回だけ）:
+
+1. Google Cloudのプロジェクトで Google Drive API を有効にし、サービスアカウントを作って鍵（JSON）を発行する
+2. 対象フォルダを、サービスアカウントのメールアドレスへ「閲覧者」で共有する
+3. 次の2つを設定する（本番は1Passwordに登録して `scripts/sync-github-secrets.sh` で同期する）
+   - `GOOGLE_SERVICE_ACCOUNT_KEY`: 鍵ファイルをbase64の1行にしたもの（`base64 -w0 key.json`。macOSは `base64 -i key.json`）
+   - `DRIVE_FOLDER_ID`: フォルダのURLの `folders/` より後ろ
+
+鍵ファイル・フォルダID・メールアドレスは、このリポジトリやIssueに書かない。
+
 ## 運用
 
 - 日常の開発ブランチは `develop`。`main` は本番と一致するリリース用ブランチ

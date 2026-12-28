@@ -1,4 +1,4 @@
-// 作品・ファイル（#3）、フィラメント（#5）などの業務テーブルは、それぞれのIssueで足す。
+// フィラメント（#5）などの業務テーブルは、それぞれのIssueで足す。
 
 datasource db {
   provider = "mysql"
@@ -17,4 +17,51 @@ model AppSetting {
   updatedAt DateTime @updatedAt
 
   @@map("app_settings")
+}
+
+/// 作品。ドライブの複数のファイル（版・形式違い）をまとめる単位。
+model Work {
+  id             Int      @id @default(autoincrement())
+  name           String   @db.VarChar(255)
+  /// 直下のフォルダ名。フォルダの直下に置かれたファイルの作品は空文字
+  category       String   @default("") @db.VarChar(255)
+  /// 画面で直した項目は、ドライブからの取り込みで上書きしない
+  nameEdited     Boolean  @default(false)
+  categoryEdited Boolean  @default(false)
+  purpose        String?  @db.Text
+  dimensions     String?  @db.VarChar(255)
+  /// 3D Builds のリンク
+  buildsUrl      String?  @db.VarChar(2048)
+  memo           String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  files WorkFile[]
+
+  @@map("works")
+}
+
+/// 作品のファイル。ドライブから消えても行は残し、present を false にする。
+model WorkFile {
+  id          Int      @id @default(autoincrement())
+  workId      Int
+  work        Work     @relation(fields: [workId], references: [id])
+  driveFileId String   @unique @db.VarChar(128)
+  /// 対象フォルダからの相対パス
+  path        String   @db.VarChar(1024)
+  /// sldprt / sldasm / f3d / stl / step / 3mf
+  type        String   @db.VarChar(16)
+  version     String?  @db.VarChar(20)
+  md5         String?  @db.VarChar(32)
+  size        BigInt
+  modifiedAt  DateTime
+  /// null は未判定（3MFを読めなかった）
+  sliced      Boolean?
+  /// ドライブに現存するか
+  present     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workId])
+  @@map("files")
 }

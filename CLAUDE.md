@@ -75,6 +75,11 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   レイアウトがCookieを読んでいても、これが無いと `next build` がページを実行してDBへ接続しに行く
 - **DB**: テーブルを足したら `pnpm db:migrate:dev` でマイグレーションを作り、画面の確認に要るデータを
   `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
+- **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、
+  ドライブのAPIはGETだけ）。エラー文言・ログにフォルダID・ファイルID・メールアドレスを出さない。
+  作品名・分類を編集する処理は `nameEdited` / `categoryEdited` を立てる（立てないと次の取り込みで戻る）
+- **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
+  改行を含む鍵はbase64にする
 - **アイコン**（`public/icon*`・`apple-icon.png`）は暫定。SVGから `rsvg-convert` で書き出している
 
 ## 依存関係の追加

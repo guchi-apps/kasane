@@ -16,6 +16,21 @@ try {
     create: { key: "seeded", value: "dev" },
     update: { value: "dev" },
   });
+  // 画面の確認用の架空の作品。
+  const work =
+    (await prisma.work.findFirst({ where: { name: "サンプルの箱" } })) ??
+    (await prisma.work.create({ data: { name: "サンプルの箱", category: "サンプル" } }));
+  const sample = [
+    { driveFileId: "seed-1", path: "サンプル/サンプルの箱_v1.stl", type: "stl", present: false },
+    { driveFileId: "seed-2", path: "サンプル/サンプルの箱_v2.3mf", type: "3mf", present: true },
+  ];
+  for (const file of sample) {
+    await prisma.workFile.upsert({
+      where: { driveFileId: file.driveFileId },
+      create: { ...file, workId: work.id, size: 1024, modifiedAt: new Date("2026-01-01"), sliced: false },
+      update: {},
+    });
+  }
   console.log("ダミーデータを投入しました。");
 } finally {
   await prisma.$disconnect();
