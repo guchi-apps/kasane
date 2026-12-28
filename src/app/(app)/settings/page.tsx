@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: "設定 | sekiso" };
 
 export default async function SettingsPage() {
   const current = await getCurrentUser();
+  if (current.status !== "authenticated") return null;
 
   return (
     <>
@@ -16,7 +17,7 @@ export default async function SettingsPage() {
         <h2 className="font-semibold">アカウント</h2>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm break-all">
-            {current.status === "authenticated" ? current.email : ""}
+            {current.email}
           </p>
           <form action="/auth/signout" method="post">
             <button

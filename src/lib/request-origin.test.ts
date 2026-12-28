@@ -13,7 +13,7 @@ test("アプリ内のパスはそのまま通す", () => {
 });
 
 test("別オリジンへ出る戻り先は通さない", () => {
-  for (const value of [null, "", "settings", "https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example"]) {
+  for (const value of [null, "", "settings", "https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example", "/..//evil.example", "/.//evil.example", "/%2e%2e//evil.example"]) {
     assert.equal(safeNextPath(value), "/", JSON.stringify(value));
   }
 });
