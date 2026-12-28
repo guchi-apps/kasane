@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useState, type SyntheticEvent } from "react";
 import { filterWorks, NO_CATEGORY, type ListWork, type PrintFilter } from "@/lib/works/catalog";
 
 export type WorkCard = ListWork & { id: number; thumbnail: string | null };
@@ -12,6 +13,13 @@ const PRINT_FILTERS: [PrintFilter, string][] = [
   ["unprinted", "未印刷"],
 ];
 
+// 画像がまだ無い作品は読み込みに失敗する。壊れた画像の印を出さず、下の方眼だけにする
+const hide = (event: SyntheticEvent<HTMLImageElement>) => (event.currentTarget.style.display = "none");
+// 画面が操作できるようになる前に失敗した分は onError が呼ばれないので、ここで隠す
+const hideIfBroken = (image: HTMLImageElement | null) => {
+  if (image?.complete && !image.naturalWidth) image.style.display = "none";
+};
+
 const chip = (on: boolean) =>
   `shrink-0 rounded-full border px-3 py-1.5 text-sm ${
     on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white"
@@ -20,12 +28,14 @@ const chip = (on: boolean) =>
 export function WorksList({ works }: { works: WorkCard[] }) {
   // 絞り込みはURLに持つ。詳細から「戻る」で同じ状態になる
   const params = useSearchParams();
-  const query = params.get("q") ?? "";
+  // 入力欄の値はURLの反映を待たない。待つと日本語入力の途中で文字が崩れる
+  const [query, setQuery] = useState(params.get("q") ?? "");
   const category = params.get("category");
   const print = PRINT_FILTERS.find(([value]) => value === params.get("print"))?.[0] ?? "all";
 
   const set = (key: string, value: string | null) => {
-    const next = new URLSearchParams(params);
+    // 続けて操作すると params は描き直し前の値なので、今のURLから作る
+    const next = new URLSearchParams(window.location.search);
     if (value === null) next.delete(key);
     else next.set(key, value);
     window.history.replaceState(null, "", next.size ? `?${next}` : window.location.pathname);
@@ -42,7 +52,10 @@ export function WorksList({ works }: { works: WorkCard[] }) {
         <input
           type="search"
           value={query}
-          onChange={(event) => set("q", event.target.value || null)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            set("q", event.target.value || null);
+          }}
           placeholder="作品名・用途・メモを検索"
           aria-label="作品を検索"
           className="h-11 min-w-48 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base"
@@ -93,7 +106,16 @@ export function WorksList({ works }: { works: WorkCard[] }) {
                   {work.thumbnail && (
                     // 認証の要る画像なので、next/image の最適化は通さない。読めない場合は下の方眼だけになる
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={work.thumbnail} alt="" loading="lazy" className="absolute inset-0 size-full object-contain" />
+                    <img
+                      // 画像が変わったら要素を作り直し、隠した状態を持ち越さない
+                      key={work.thumbnail}
+                      ref={hideIfBroken}
+                      onError={hide}
+                      src={work.thumbnail}
+                      alt=""
+                      loading="lazy"
+                      className="absolute inset-0 size-full object-contain"
+                    />
                   )}
                 </div>
                 <div className="px-2.5 py-2">
