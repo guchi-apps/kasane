@@ -1,0 +1,18 @@
+[Unit]
+# Bambu Lab A1 mini の状態をローカルMQTTから読み、sekiso へ送る（読み取りのみ）。
+Description=sekiso: Bambu Lab A1 mini の状態を購読して送る
+Documentation=https://github.com/guchi-apps/sekiso
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/sekiso
+ExecStart=%h/apps/sekiso/collector/.venv/bin/python %h/apps/sekiso/collector/bambu_collector.py
+Nice=10
+# 接続の失敗はスクリプト自身がバックオフして再接続する。ここはプロセスが落ちたときだけ
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

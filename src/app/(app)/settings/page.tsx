@@ -10,7 +10,7 @@ export default async function SettingsPage() {
   if (current.status !== "authenticated") return null;
 
   return (
-    <>
+    <div className="mx-auto max-w-3xl">
       <h1 className="text-xl font-bold">設定</h1>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
@@ -59,6 +59,6 @@ export default async function SettingsPage() {
           </article>
         ))}
       </section>
-    </>
+    </div>
   );
 }

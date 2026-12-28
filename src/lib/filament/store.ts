@@ -136,8 +136,13 @@ export function createFilamentStore(prisma: PrismaClient) {
       return prisma.$transaction((tx) => load(tx));
     },
 
-    /** 読み込み・加工・書き戻しを1つの排他区間で行い、`mutate` の戻り値を返す。 */
-    async update<T>(mutate: (document: FilamentDocument) => T): Promise<T> {
+    /**
+     * 読み込み・加工・書き戻しを1つの排他区間で行い、`mutate` の戻り値を返す。
+     * 在庫と一緒に書くもの（プリンター連携の記録）は `tx` を使う。
+     */
+    async update<T>(
+      mutate: (document: FilamentDocument, tx: Prisma.TransactionClient) => T | Promise<T>,
+    ): Promise<T> {
       return retryOnConflict(async () => {
         // ロックする行を用意する。同時に作っても片方は読み飛ばされる（デッドロックになった側はやり直す）
         await prisma.appSetting.createMany({ data: [{ key: ACTIVE_KEY, value: "" }], skipDuplicates: true });
@@ -147,7 +152,7 @@ export function createFilamentStore(prisma: PrismaClient) {
             await tx.$queryRaw`SELECT \`key\` FROM app_settings WHERE \`key\` = ${ACTIVE_KEY} FOR UPDATE`;
             const document = await load(tx);
             const before = structuredClone(document);
-            const result = mutate(document);
+            const result = await mutate(document, tx);
             await save(tx, before, document);
             return result;
           },

@@ -10,7 +10,7 @@ export default async function FilamentImportPage() {
   if (current.status !== "authenticated") return null;
 
   return (
-    <>
+    <div className="mx-auto max-w-3xl">
       <p className="text-sm">
         <Link href="/filament" className="text-slate-600 underline">
           ← フィラメント
@@ -22,6 +22,6 @@ export default async function FilamentImportPage() {
         この画面で足した使用量や計量は消えます。ファイルに無いスプールは変わりません。
       </p>
       <ImportForm />
-    </>
+    </div>
   );
 }
