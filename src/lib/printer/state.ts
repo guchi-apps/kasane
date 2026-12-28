@@ -390,3 +390,29 @@ export function buildView(record: PrinterRecord | null, now: Date) {
 }
 
 export type PrinterView = ReturnType<typeof buildView>;
+
+/**
+ * AIDE向けの応答（`GET /api/internal/printer`）。クラシオの `/api/internal/bambu/printer` と同じ項目名で返す。
+ * 造形の識別子を含む `job.filament` は出さない。
+ */
+export function buildReadResponse(record: PrinterRecord | null, now: Date) {
+  const view = buildView(record, now);
+  const strip = (snapshot: Snapshot | null) => {
+    if (!snapshot) return null;
+    const { name, progressPercent, layer, totalLayers, remainingMinutes, estimatedFinishAt } = snapshot.job;
+    return { ...snapshot, job: { name, progressPercent, layer, totalLayers, remainingMinutes, estimatedFinishAt } };
+  };
+  return {
+    fetchedAt: formatJst(now),
+    staleThresholdSeconds: STALE_SECONDS,
+    configured: record !== null,
+    connection: view.connection,
+    online: view.connection === "online",
+    stale: view.connection === "no_data" || view.connection === "collector_stale",
+    lastUpdateAt: record?.receivedAt ?? null,
+    ageSeconds: view.ageSeconds,
+    lastMessageAt: record?.lastMessageAt ?? null,
+    printer: strip(view.printer),
+    lastKnown: strip(view.lastKnown),
+  };
+}
