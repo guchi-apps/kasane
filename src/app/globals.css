@@ -17,3 +17,17 @@ body {
     visibility: visible;
   }
 }
+
+/* iOSのSafariは日付の欄に独自の最小幅と高さを持ち、枠からはみ出す。iOSだけ打ち消す */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    min-height: 2.75rem;
+  }
+
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}

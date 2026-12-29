@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
+import { PrintDateInput } from "../print-date-input";
 import { deleteManualPrint, updatePrintDate, type ActionState } from "./actions";
 
 const INITIAL: ActionState = { error: null, done: 0 };
@@ -21,19 +22,9 @@ export function ManualPrint({ printId, date, today }: { printId: number; date: s
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4">
       <form action={action}>
-        <label className="block font-bold">
-          印刷日
-          <input
-            type="date"
-            name="date"
-            required
-            min="2000-01-01"
-            max={today}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            className="mt-1 block h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base font-normal"
-          />
-        </label>
+        <div className="font-bold">
+          <PrintDateInput value={value} onChange={setValue} today={today} />
+        </div>
         <button
           type="submit"
           disabled={pending || value === date}
