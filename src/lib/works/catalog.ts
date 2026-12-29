@@ -87,7 +87,7 @@ type SummaryFile = {
   modifiedAt: Date;
   present: boolean;
   /** 完了した印刷の記録だけを渡す */
-  prints: { startedAt: Date; endedAt: Date | null }[];
+  prints: { startedAt: Date; endedAt: Date | null; undated: boolean }[];
 };
 
 /** リスト表示に出す値。更新日はドライブに現存するファイルから取り、無ければ消えたファイルから。 */
@@ -97,7 +97,8 @@ export function summarizeFiles(files: SummaryFile[]) {
   const prints = files.flatMap((file) => file.prints);
   const present = files.filter((file) => file.present);
   return {
-    lastPrintedAt: latest(prints.map((print) => print.endedAt ?? print.startedAt)),
+    // 日付の指定が無い記録の時刻は仮の値なので、回数にだけ数える
+    lastPrintedAt: latest(prints.filter((print) => !print.undated).map((print) => print.endedAt ?? print.startedAt)),
     printCount: prints.length,
     updatedAt: latest((present.length ? present : files).map((file) => file.modifiedAt)),
   };

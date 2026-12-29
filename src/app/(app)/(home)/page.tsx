@@ -20,7 +20,7 @@ import { WorksList, type WorkCard } from "../works/works-list";
 function findWorks() {
   return prisma.work.findMany({
     include: {
-      files: { include: { prints: { where: { status: "finished" }, select: { startedAt: true, endedAt: true } } } },
+      files: { include: { prints: { where: { status: "finished" }, select: { startedAt: true, endedAt: true, undated: true } } } },
       thumbnail: { select: { updatedAt: true } },
     },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],

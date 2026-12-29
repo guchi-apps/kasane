@@ -1,15 +1,16 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState, useSyncExternalStore, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from "react";
 import { filterWorks, NO_CATEGORY, type ListWork, type PrintFilter } from "@/lib/works/catalog";
 import { IntentLink } from "../link-pending";
+import { saveListQuery, takeListReturn } from "./list-link";
 import { VIEW_COOKIE, type WorksView } from "./view";
 
 export type WorkCard = ListWork & {
   id: number;
   thumbnail: string | null;
-  /** 日付はサーバーで整形した文字列。記録が無ければ null */
+  /** 日付はサーバーで整形した文字列。記録が無い・日付の指定が無ければ null */
   lastPrinted: string | null;
   printCount: number;
   updated: string | null;
@@ -81,6 +82,7 @@ const COLUMNS = "lg:grid-cols-[3.5rem_minmax(0,1fr)_10rem_6rem_4rem_6rem_6rem]";
 
 function WorkRow({ work }: { work: WorkCard }) {
   const count = work.printCount ? `${work.printCount}回` : "—";
+  const lastPrinted = work.lastPrinted ?? (work.printCount ? "日付なし" : "—");
   return (
     <li>
       <IntentLink
@@ -97,12 +99,12 @@ function WorkRow({ work }: { work: WorkCard }) {
         </div>
         <div className="text-right text-xs text-slate-600 lg:hidden">
           <Printed printed={work.printed} />
-          <p>{work.printCount ? `${work.lastPrinted}・${count}` : "記録なし"}</p>
+          <p>{work.printCount ? `${lastPrinted}・${count}` : "記録なし"}</p>
         </div>
         <span className="hidden truncate text-slate-600 lg:block">{work.category || NO_CATEGORY}</span>
         <span className="hidden lg:block">
           <span className="sr-only">最後の印刷 </span>
-          {work.lastPrinted ?? "—"}
+          {lastPrinted}
         </span>
         <span className="hidden lg:block">
           <span className="sr-only">印刷回数 </span>
@@ -134,6 +136,14 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
   const category = params.get("category");
   const print = PRINT_FILTERS.find(([value]) => value === params.get("print"))?.[0] ?? "all";
 
+  // 詳細の「‹ 作品一覧」が同じ条件へ戻れるように覚える
+  useEffect(() => saveListQuery(params.toString()), [params]);
+
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (takeListReturn()) top.current?.scrollIntoView();
+  }, []);
+
   const set = (key: string, value: string | null) => {
     // 続けて操作すると params は描き直し前の値なので、今のURLから作る
     const next = new URLSearchParams(window.location.search);
@@ -149,7 +159,7 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
 
   return (
     <>
-      <div className="mt-6 flex items-center justify-between gap-2">
+      <div ref={top} className="mt-6 flex scroll-mt-12 items-center justify-between gap-2">
         <h2 className="text-xl font-bold">作品</h2>
         <div role="group" aria-label="表示の形" className="flex overflow-hidden rounded-lg border border-slate-300 bg-white text-sm">
           {VIEWS.map(([value, text]) => (

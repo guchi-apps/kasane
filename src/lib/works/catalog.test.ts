@@ -111,9 +111,12 @@ test("3MFの中の画像を部分取得で取り出せる", async () => {
 test("リストの値は、全ファイルの印刷をまとめ、現存するファイルの更新日を使う", () => {
   const day = (value: string) => new Date(`2026-${value}T12:00:00+09:00`);
   const files = [
-    { present: true, modifiedAt: day("03-01"), prints: [{ startedAt: day("04-01"), endedAt: null }] },
-    { present: false, modifiedAt: day("09-01"), prints: [{ startedAt: day("05-01"), endedAt: day("05-02") }] },
+    { present: true, modifiedAt: day("03-01"), prints: [{ startedAt: day("04-01"), endedAt: null, undated: false }] },
+    { present: false, modifiedAt: day("09-01"), prints: [
+      { startedAt: day("05-01"), endedAt: day("05-02"), undated: false },
+      { startedAt: day("12-01"), endedAt: day("12-01"), undated: true },
+    ] },
   ];
-  assert.deepEqual(summarizeFiles(files), { lastPrintedAt: day("05-02"), printCount: 2, updatedAt: day("03-01") });
+  assert.deepEqual(summarizeFiles(files), { lastPrintedAt: day("05-02"), printCount: 3, updatedAt: day("03-01") });
   assert.deepEqual(summarizeFiles([]), { lastPrintedAt: null, printCount: 0, updatedAt: null });
 });
