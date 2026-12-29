@@ -6,6 +6,7 @@ import { NO_CATEGORY, VIEWABLE_TYPES, type WorkFields } from "@/lib/works/catalo
 import { mergeWork, updateWork, type ActionState } from "./actions";
 import { PhotoGallery, type WorkPhoto } from "./photo-gallery";
 import { RegisterPrint } from "./register-print";
+import { SetPanel, type Part } from "./set-panel";
 
 export type FileRow = {
   id: number;
@@ -209,6 +210,8 @@ export function WorkView({
   printed,
   lastPrinted,
   today,
+  parts,
+  candidates,
 }: {
   workId: number;
   work: WorkFields;
@@ -224,12 +227,22 @@ export function WorkView({
   /** 最後に刷り終えた日（`YYYY-MM-DD`）。記録が無ければ null */
   lastPrinted: string | null;
   today: string;
+  parts: Part[];
+  candidates: Part[];
 }) {
   const [selectedId, setSelectedId] = useState(initialFileId);
   const [panel, setPanel] = useState<"edit" | "merge" | "print" | null>(null);
   // 統合などで選んでいたファイルが無くなった場合は、最初の候補に戻す
   const selected = files.find((file) => file.id === selectedId) ?? files.find((file) => file.id === initialFileId);
   const close = () => setPanel(null);
+  // files はサーバーで作成日の新しい順（ドライブに無いものは後ろ）に並べてある
+  const newestId = files[0]?.present ? files[0].id : null;
+  const [byName, setByName] = useState(false);
+  const listed = byName
+    ? [...files].sort(
+        (a, b) => Number(b.present) - Number(a.present) || a.name.localeCompare(b.name, "ja", { numeric: true }),
+      )
+    : files;
 
   return (
     <>
@@ -271,6 +284,7 @@ export function WorkView({
         </div>
 
         <div className="min-w-0 space-y-3">
+          <SetPanel key={workId} workId={workId} parts={parts} candidates={candidates} />
           {panel === "edit" ? (
             <EditForm workId={workId} work={work} categories={categories} close={close} />
           ) : (
@@ -289,9 +303,29 @@ export function WorkView({
             </>
           )}
           <section className={PANEL}>
-            <h2 className="text-sm font-bold">ファイル</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">ファイル</h2>
+              <div role="group" aria-label="ファイルの並び順" className="flex overflow-hidden rounded-lg border border-slate-300 text-xs">
+                {(
+                  [
+                    [false, "作成日順"],
+                    [true, "ファイル名順"],
+                  ] as const
+                ).map(([value, text]) => (
+                  <button
+                    key={text}
+                    type="button"
+                    aria-pressed={byName === value}
+                    className={`px-2.5 py-1.5 ${byName === value ? "bg-slate-900 text-white" : ""}`}
+                    onClick={() => setByName(value)}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
             <ul className="mt-2 divide-y divide-slate-200">
-              {files.map((file) => {
+              {listed.map((file) => {
                 const viewable = VIEWABLE_TYPES.includes(file.type);
                 return (
                   <li
@@ -299,7 +333,12 @@ export function WorkView({
                     className={`-mx-4 flex items-center justify-between gap-2 px-4 py-2 ${file.id === selected?.id ? "bg-amber-50" : ""}`}
                   >
                     <div className="min-w-0">
-                      <p className="font-mono text-sm break-all">{file.name}</p>
+                      <p className="font-mono text-sm break-all">
+                        {file.name}
+                        {file.id === newestId && (
+                          <span className="ml-2 rounded-md bg-amber-400 px-1.5 py-0.5 font-sans text-xs font-bold">最新</span>
+                        )}
+                      </p>
                       <p className="text-xs text-slate-600">
                         {file.present ? file.detail : "ドライブに見つかりません"}
                         {file.present && !viewable && "・表示できない形式"}

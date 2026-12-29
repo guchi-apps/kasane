@@ -33,7 +33,12 @@ export type SourceFile = {
   md5: string | null;
   present: boolean;
   modifiedAt: Date;
+  driveCreatedAt?: Date | null;
 };
+
+/** ファイルの作成日。ドライブから取れていなければ更新日で代用する。 */
+export const createdAtOf = (file: Pick<SourceFile, "modifiedAt" | "driveCreatedAt">) =>
+  file.driveCreatedAt ?? file.modifiedAt;
 
 /** サムネイルの元にするファイル。中に画像を持ちうる3MFを優先し、次にSTL。どちらも新しい方。 */
 export function pickThumbnailSource<T extends SourceFile>(files: T[]): T | null {
@@ -45,6 +50,14 @@ export function pickThumbnailSource<T extends SourceFile>(files: T[]): T | null 
 }
 
 export const sourceKeyOf = (file: Pick<SourceFile, "id" | "md5">) => `${file.id}:${file.md5 ?? ""}`;
+
+/** 作品の画像のURL。元ファイルと保存時刻の印を付けて、変わったら取り直させる。元が無ければ null */
+export function thumbnailUrlOf(workId: number, files: SourceFile[], thumbnail: { updatedAt: Date } | null) {
+  const source = pickThumbnailSource(files);
+  if (!source) return null;
+  const version = `${sourceKeyOf(source)}-${thumbnail?.updatedAt.getTime() ?? 0}`;
+  return `/api/works/${workId}/thumbnail?v=${encodeURIComponent(version)}`;
+}
 
 type KeyFile = Pick<SourceFile, "id" | "md5">;
 type StoredThumbnail = { sourceKey: string; data: Uint8Array };
@@ -104,37 +117,53 @@ export function acceptsRendered(
 
 type SummaryFile = {
   modifiedAt: Date;
+  driveCreatedAt?: Date | null;
   present: boolean;
   /** 完了した印刷の記録だけを渡す */
   prints: { startedAt: Date; endedAt: Date | null; undated: boolean }[];
 };
 
-/** リスト表示に出す値。更新日はドライブに現存するファイルから取り、無ければ消えたファイルから。 */
 /** 一覧と詳細の「印刷済み」。手のチェックが無くても、完了した記録があれば印刷済み */
 export function isPrinted(checked: boolean, finishedCount: number) {
   return checked || finishedCount > 0;
 }
 
+/** リスト表示に出す値。作成日・更新日はドライブに現存するファイルから取り、無ければ消えたファイルから。 */
 export function summarizeFiles(files: SummaryFile[]) {
   const latest = (dates: Date[]) =>
     dates.length ? new Date(Math.max(...dates.map((date) => date.getTime()))) : null;
   const prints = files.flatMap((file) => file.prints);
   const present = files.filter((file) => file.present);
+  const dated = present.length ? present : files;
   return {
+    createdAt: latest(dated.map(createdAtOf)),
     // 日付の指定が無い記録の時刻は仮の値なので、回数にだけ数える
     lastPrintedAt: latest(prints.filter((print) => !print.undated).map((print) => print.endedAt ?? print.startedAt)),
     printCount: prints.length,
-    updatedAt: latest((present.length ? present : files).map((file) => file.modifiedAt)),
+    updatedAt: latest(dated.map((file) => file.modifiedAt)),
   };
 }
 
-/** 現存するものを先に、新しい順に並べる。 */
+/** 現存するものを先に、作成日の新しい順に並べる。 */
 export function sortFiles<T extends SourceFile>(files: T[]): T[] {
   return [...files].sort(
     (a, b) =>
       Number(b.present) - Number(a.present) ||
-      b.modifiedAt.getTime() - a.modifiedAt.getTime() ||
+      createdAtOf(b).getTime() - createdAtOf(a).getTime() ||
       b.id - a.id,
+  );
+}
+
+export type WorkSort = "created" | "name";
+
+/** 一覧の並べ替え。作成日が無い（ファイルが無い）作品は、作成日順では最後。 */
+export function sortWorks<T extends { id: number; name: string; createdAt: number | null }>(
+  works: T[],
+  sort: WorkSort,
+): T[] {
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name, "ja", { numeric: true }) || a.id - b.id;
+  return [...works].sort(
+    sort === "name" ? byName : (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || byName(a, b),
   );
 }
 

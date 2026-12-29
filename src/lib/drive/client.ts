@@ -74,6 +74,7 @@ type DriveFile = {
   mimeType: string;
   md5Checksum?: string;
   size?: string;
+  createdTime?: string;
   modifiedTime?: string;
   trashed?: boolean;
 };
@@ -109,7 +110,7 @@ export function createDriveSource(config: DriveConfig): DriveSource {
           const params = new URLSearchParams({
             q: `'${folder.id.replaceAll("'", "\\'")}' in parents and trashed = false`,
             fields:
-              "nextPageToken,incompleteSearch,files(id,name,mimeType,md5Checksum,size,modifiedTime)",
+              "nextPageToken,incompleteSearch,files(id,name,mimeType,md5Checksum,size,createdTime,modifiedTime)",
             pageSize: "1000",
             supportsAllDrives: "true",
             includeItemsFromAllDrives: "true",
@@ -128,6 +129,7 @@ export function createDriveSource(config: DriveConfig): DriveSource {
                 segments,
                 md5: file.md5Checksum ?? null,
                 size: Number(file.size ?? 0),
+                createdAt: file.createdTime ? new Date(file.createdTime) : null,
                 modifiedAt: new Date(file.modifiedTime ?? 0),
               });
             }

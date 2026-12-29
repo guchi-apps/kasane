@@ -101,6 +101,10 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う。
   一覧と詳細の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（`isPrinted()`。
   プリンターの記録は `printed` を立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
+- **作成日と部品セット**: 作成日はドライブの `createdTime`（`files.driveCreatedAt`。上書き保存では変わらない）で、
+  未取得なら `createdAtOf()` が更新日で代用する。`pickThumbnailSource()` は更新日のまま（表示する版の選び方は別）。
+  部品セットは `works.setKey` が同じ作品の組（1作品1セット。ファイルは移さない）。作品を消す・移す処理を足したら、
+  残り1点のセットを `dissolveLonely()` で解消する（`src/lib/works/sets.ts`）
 - **worktreeごとの開発用DB**: `sudo` が使えないときは `.env.local` のDB名を `app_sekiso_…` に変え、開発用ユーザーで
   `mysql` から `CREATE DATABASE` してから `pnpm db:migrate:deploy` する（DBが無いままだと `P1010` で失敗する）
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、

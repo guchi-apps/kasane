@@ -18,6 +18,7 @@ export type DriveEntry = {
   segments: string[];
   md5: string | null;
   size: number;
+  createdAt?: Date | null;
   modifiedAt: Date;
 };
 
@@ -39,6 +40,7 @@ export type ExistingFile = {
   md5: string | null;
   size: number;
   modifiedAt: Date;
+  driveCreatedAt?: Date | null;
   sliced: boolean | null;
   present: boolean;
 };
@@ -51,6 +53,8 @@ export type FileData = {
   md5: string | null;
   size: number;
   modifiedAt: Date;
+  /** ドライブが返さなかったときは項目ごと省き、保存済みの値を消さない */
+  driveCreatedAt?: Date;
   present: true;
 };
 
@@ -169,6 +173,7 @@ export function planImport(
     md5: entry.md5,
     size: entry.size,
     modifiedAt: entry.modifiedAt,
+    ...(entry.createdAt && { driveCreatedAt: entry.createdAt }),
     present: true,
   });
 
@@ -187,7 +192,8 @@ export function planImport(
       !file.present ||
       file.driveFileId !== data.driveFileId ||
       file.path !== data.path ||
-      file.modifiedAt.getTime() !== data.modifiedAt.getTime();
+      file.modifiedAt.getTime() !== data.modifiedAt.getTime() ||
+      (data.driveCreatedAt !== undefined && file.driveCreatedAt?.getTime() !== data.driveCreatedAt.getTime());
     if (changed) plan.updates.push({ id: file.id, data, contentChanged });
     if (data.type === "3mf" && (contentChanged || file.sliced === null)) {
       plan.sliceChecks.push(data.driveFileId);
