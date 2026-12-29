@@ -1,5 +1,7 @@
 import type { SpoolView } from "@/lib/filament/calc";
 import { formatGrams } from "@/lib/filament/format";
+import { errorCodesOf } from "@/lib/printer/command";
+import { groupByGuide } from "@/lib/printer/error-guide";
 import { isActive, type PrinterView, type Snapshot } from "@/lib/printer/state";
 import { acknowledgePrint } from "./actions";
 import { StopButton } from "./command-buttons";
@@ -145,15 +147,35 @@ function Progress({ job }: { job: Snapshot["job"] }) {
 }
 
 function Errors({ printer }: { printer: Snapshot }) {
-  const codes = [
-    ...(printer.errors.printError ? [printer.errors.printError.code] : []),
-    ...printer.errors.hms.filter((item) => item.severity === "fatal" || item.severity === "serious").map((item) => item.code),
-  ];
+  const codes = errorCodesOf(printer);
   if (codes.length === 0) return null;
   return (
-    <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm break-all text-red-800">
-      プリンターでエラーが出ています（{codes.join("、")}）
-    </p>
+    <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+      <p className="text-xs font-bold">プリンターでエラーが出ています</p>
+      <ul className="divide-y divide-red-200">
+        {groupByGuide(codes).map(({ guide, codes }) => (
+          <li key={codes[0]} className="py-2 last:pb-0">
+            {guide && (
+              <>
+                <p className="text-base font-bold text-red-900">{guide.summary}</p>
+                <ol className="my-1.5 list-decimal space-y-0.5 pl-5 leading-relaxed text-slate-900">
+                  {guide.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                {guide.caution && (
+                  <p className="mb-1.5 rounded-md bg-amber-100 px-2 py-1.5 text-xs font-bold text-amber-900">
+                    <span aria-hidden>⚠ </span>
+                    {guide.caution}
+                  </p>
+                )}
+              </>
+            )}
+            <p className={`font-mono break-all ${guide ? "text-xs" : "text-sm"}`}>{codes.join("、")}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
