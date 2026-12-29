@@ -40,7 +40,7 @@ WKWebViewにはWeb Pushが無いので、アプリの端末へはAPNsで送る�
 ## TestFlightへの配布
 
 本番デプロイが成功すると `ios-testflight-trigger.yml` が `ios-testflight.yml` を起動し、**アプリの中身（`ios/Sekiso/`・
-`ios/Sekiso.xcodeproj/`）が前回の配布から変わったときだけ**、内部テストグループへ配る。Web版だけの更新では配らない。
+`ios/ProgressWidget/`・`ios/Shared/`・`ios/Sekiso.xcodeproj/`）が前回の配布から変わったときだけ**、内部テストグループへ配る。Web版だけの更新では配らない。
 
 - 版は `package.json`、ビルド番号は実行番号から、ビルドのときに渡す。`project.yml` の値は手元のビルド用
 - 前回の配布は、タグ `ios-testflight/<ビルド番号>` で見分ける。配り終えたときだけ付く
@@ -55,11 +55,22 @@ WKWebViewにはWeb Pushが無いので、アプリの端末へはAPNsで送る�
 3. TestFlightで内部テストグループを1つ作り、自分を加える（2つ以上にするときは、変数 `TESTFLIGHT_GROUP` に名前を入れる）
 4. `ios-testflight.yml` を手動で実行する
 
+ウィジェットのApp IDは、配布のときの自動署名が登録する。署名が `No profiles for 'com.gucchii.sekiso.ProgressWidget'` で
+落ちるときは、1と同じ画面で登録してから再実行する（Push Notificationsは要らない）。
+
 2が済むまでは、配布を「要らない」と判定して終わる（失敗にはしない）。
 
-## まだ無いもの
+## ウィジェット（印刷の進捗）
 
-- ウィジェット
+`ProgressWidget/`。ホーム画面の小・中と、ロック画面の長方形・円。Bundle IDは `com.gucchii.sekiso.ProgressWidget`。
+
+- ウィジェットはWebViewのログインを使えないので、専用の鍵で `/api/widget/status` を自分で読む。鍵は、ログイン中の画面を
+  アプリが読み終えたときに `/api/widget/token` で受け取る（`Sekiso/WidgetSession.swift`）。`/login` を開いたら無効にして消す
+- 鍵はKeychainの共有グループで渡す（`Shared/WidgetTokenStore.swift`）。渡すのは鍵だけなので**App Groupは使わない**。
+  App Groupは、Apple Developerで両方のApp IDへ割り当てる手作業が要る。値も共有したくなったら、そのときに足す
+- 取得は印刷中が15分、それ以外は30分おきに頼むが、間隔はiOSが決める。残り時間は終了の目安から数え直し、%は取得した時点の値。
+  確かめてから2時間を過ぎた値は「不明」にする（`PrintStatus.validity`）
+- 応答の項目（`src/lib/widget/status.ts`）は、前の版のアプリからも読まれるので、消したり意味を変えたりしない
 
 ## ビルドと実機
 
