@@ -70,7 +70,8 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **ログアウト**: `src/lib/auth-signout.ts` の `signOutThisApp()` を使う。引数なしの `signOut()` は、
   同じSupabaseを使う他アプリ・他端末までログアウトさせる
 - **Server Actionをcurlで確かめる**: IDは `.next/**/server-reference-manifest.json` にある。`Next-Action` ヘッダーを
-  付けて画面のURLへmultipartでPOSTし、`0` に引数のJSON（`FormData` は `"$K1"`）、中身は `_1_<項目名>` で送る
+  付けて画面のURLへmultipartでPOSTし、`0` に引数のJSON（`FormData` は `"$K1"`）、中身は `_1_<項目名>` で送る。
+  `_1_` の項目は `0` より**先に**並べる（後ろに置くと、エラーにならず `FormData` が空になる）
 - **開発用ログイン**: `POST /api/dev/login`（`src/lib/dev-login.ts`）。`NODE_ENV=production` または
   `CI_LOGIN_BYPASS_SECRET` が空なら404。手順はREADMEの「開発」
 - **ログイン後の画面**は `src/app/(app)/` に置く。`layout.tsx` の `dynamic = "force-dynamic"` は外さない。
