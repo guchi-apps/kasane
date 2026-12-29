@@ -147,7 +147,10 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `FILAMENTS` と揃える。Bambu Studio のコマンドラインは STEP を読めず（`gmsh` で変換）、プレートの種類を指定しないと
   ベッドが35℃になり、`printer_model_id` は空になる（`finish_result()` が書き込む）。画面の無い環境では
   プレートの画像が付かない。結果の確認でドライブを一時的に読めないときは、受け口は何も保存せず503を返し、
-  送り直しても通らなければスライサーが失敗を報告する（`running` のまま残さない）
+  送り直しても通らなければスライサーが失敗を報告する（`running` のまま残さない）。途中で止まったかは、依頼ごとの
+  `slices.heartbeatAt` で判定する（`slicer_seen` は再起動したスライサーも更新するので使えない。空なら古い版なので
+  `LOST_MS`）。応答は別スレッドで送るため、子プロセスの起動に `preexec_fn` を使わない（上限は `prlimit`）。
+  段階を足すときは `SLICE_STAGES` と `slicer/sekiso_slicer.py` を揃える
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く

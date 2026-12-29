@@ -40,6 +40,6 @@ export const config = {
   // api/widget/status はiOSのウィジェットの口で、ルート側が専用のトークンを確かめる）
   // 保護を付け忘れないため。public/ へファイルを足してログイン前に配るなら、ここへも足す。
   matcher: [
-    "/((?!_next/static/|_next/image$|login$|auth/(?:signin|callback|signout)$|api/app-version$|api/printer/state$|api/printer/command/claim$|api/printer/command/[0-9]+/(?:go|file|result)$|api/slicer/claim$|api/slicer/jobs/[0-9]+/(?:source|result)$|api/internal/printer$|api/aide-data/(?:catalog|query)$|api/widget/status$|api/dev/login$|manifest\\.webmanifest$|sw\\.js$|favicon\\.ico$|sekiso-icon\\.svg$|sekiso-icon-192\\.png$|sekiso-icon-512\\.png$|sekiso-apple-icon\\.png$).*)",
+    "/((?!_next/static/|_next/image$|login$|auth/(?:signin|callback|signout)$|api/app-version$|api/printer/state$|api/printer/command/claim$|api/printer/command/[0-9]+/(?:go|file|result)$|api/slicer/claim$|api/slicer/jobs/[0-9]+/(?:source|progress|result)$|api/internal/printer$|api/aide-data/(?:catalog|query)$|api/widget/status$|api/dev/login$|manifest\\.webmanifest$|sw\\.js$|favicon\\.ico$|sekiso-icon\\.svg$|sekiso-icon-192\\.png$|sekiso-icon-512\\.png$|sekiso-apple-icon\\.png$).*)",
   ],
 };

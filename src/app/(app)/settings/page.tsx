@@ -5,6 +5,7 @@ import { APP_CHANGELOG } from "@/lib/changelog";
 import { prisma } from "@/lib/db";
 import { apnsConfigured, pushPublicKey } from "@/lib/push/server";
 import { MAX_TOTAL_PHOTO_BYTES } from "@/lib/results/results";
+import { SlicerStatus } from "../slicer-status";
 import { DriveImportSection } from "./drive-import-section";
 import { PushSettings } from "./push-settings";
 
@@ -42,6 +43,12 @@ export default async function SettingsPage() {
         <h2 className="font-semibold">通知</h2>
         <p className="mt-1 text-sm text-slate-600">印刷の完了・停止・エラーを、登録した端末に知らせます。</p>
         <PushSettings publicKey={pushPublicKey()} apns={apnsConfigured()} />
+      </section>
+
+      <section className="mt-6 rounded-card bg-white p-4">
+        <h2 className="font-semibold">画面からのスライス</h2>
+        <p className="mt-1 mb-3 text-sm text-slate-600">STL・STEP・3MFを、作品の画面からの依頼でスライスします。</p>
+        <SlicerStatus now={new Date()} />
       </section>
 
       <DriveImportSection />

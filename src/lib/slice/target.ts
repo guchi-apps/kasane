@@ -8,6 +8,7 @@ import { isSliceable, slicePhase, sliceResultPath } from "./slice.ts";
 type SliceRow = {
   status: string;
   claimedAt: Date | null;
+  heartbeatAt: Date | null;
   sourceMd5: string;
   driveFileId: string | null;
   md5: string | null;

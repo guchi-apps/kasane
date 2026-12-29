@@ -75,7 +75,7 @@ export function SliceForm({ workId, fileId, initial, again, disabled }: Props) {
         disabled={disabled || pending}
         className="h-12 w-full rounded-lg bg-slate-900 font-bold text-white disabled:opacity-40"
       >
-        {pending ? "依頼しています…" : again ? "もう一度スライスする" : "スライスする"}
+        {pending ? "依頼しています…" : disabled ? "スライスしている最中です" : again ? "もう一度スライスする" : "スライスする"}
       </button>
     </form>
   );

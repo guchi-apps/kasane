@@ -283,6 +283,10 @@ model Slice {
   requestedAt  DateTime
   claimedAt    DateTime?
   finishedAt   DateTime?
+  /// subpcが知らせた段階（fetching / slicing / saving）。失敗した依頼では、失敗した段階
+  stage        String?   @db.VarChar(8)
+  /// この依頼の処理中に、subpcが最後に応答した時刻。知らせない古い版のスライサーでは空
+  heartbeatAt  DateTime?
 
   @@index([status])
   @@map("slices")

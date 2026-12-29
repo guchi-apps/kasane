@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { filamentStore } from "@/lib/filament/server";
-import { isSliceable } from "@/lib/slice/slice";
+import { isSliceable, slicePhase } from "@/lib/slice/slice";
 import { printSource } from "@/lib/slice/target";
 import {
   createdAtOf,
@@ -24,6 +24,7 @@ import { isHidden, keepOf } from "@/lib/works/keep";
 import { UNDATED_LABEL } from "@/lib/results/results";
 import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
+import { AutoRefresh } from "../../printer/auto-refresh";
 import { WorksListLink } from "../list-link";
 import { formatDay } from "../../printer/format";
 
@@ -80,6 +81,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   );
   const usageKeys = new Set(document.spools.flatMap((item) => item.usages.flatMap((usage) => usage.jobKey ?? [])));
 
+  const now = new Date();
   const files = sortFiles(work.files).map((file) => {
     const created = DATE_TIME.format(createdAtOf(file));
     const updated = DATE_TIME.format(file.modifiedAt);
@@ -93,6 +95,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
       // スライス済みのファイルか、sekisoでスライスした最新の結果があるもの
       printable: source !== null && (source.slice !== null || file.sliced === true),
       sliceable: file.present && isSliceable(file),
+      slicePhase: file.present && isSliceable(file) && file.slice ? slicePhase(file.slice, file.md5, now) : null,
       detail: [
         `作成 ${created}`,
         // 上書き保存では作成日が変わらないので、日が違えば更新日も出す
@@ -106,7 +109,8 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
         .join("・"),
     };
   });
-  const today = formatDay(new Date());
+  const slicing = files.some((file) => file.slicePhase === "waiting" || file.slicePhase === "slicing");
+  const today = formatDay(now);
   // セットの欄に出す形。候補は作成日の新しい順（いま作った部品を先頭にする）
   const toPart = (item: (typeof others)[number], finished: number) => {
     const { createdAt } = summarizeFiles(item.files);
@@ -147,6 +151,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
 
   return (
     <>
+      {slicing && <AutoRefresh seconds={10} />}
       <p className="mb-2 text-sm">
         <WorksListLink />
       </p>

@@ -2,7 +2,10 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 import zipfile
@@ -90,8 +93,9 @@ class HandleTest(unittest.TestCase):
         posted = []
 
         class Api:
-            def post(self, path, body):
-                posted.append((path, body))
+            def post(self, path, body, timeout=90):
+                if path.endswith("/result"):
+                    posted.append((path, body))
                 return {}
 
         sekiso_slicer.handle({"id": 3, "attempt": 2, "type": "stl"}, Api(), None, "/nonexistent")
@@ -104,7 +108,9 @@ class HandleTest(unittest.TestCase):
         posted = []
 
         class Api:
-            def post(self, path, body):
+            def post(self, path, body, timeout=90):
+                if path.endswith("/progress"):
+                    return {}
                 posted.append(body)
                 if body["ok"]:
                     raise urllib.error.HTTPError(path, 503, "unavailable", {}, None)
@@ -115,6 +121,36 @@ class HandleTest(unittest.TestCase):
             sekiso_slicer.handle({"id": 3, "attempt": 2}, Api(), None, "/nonexistent")
         self.assertEqual([body["ok"] for body in posted], [True, True, True, False])
         self.assertEqual((posted[-1]["driveFileId"], posted[-1]["attempt"]), ("result-1", 2))
+
+    def test_reports_stages_and_keeps_going_when_progress_cannot_be_sent(self):
+        stages, results = [], []
+
+        class Api:
+            def post(self, path, body, timeout=90):
+                if path.endswith("/progress"):
+                    stages.append(body["stage"])
+                    raise OSError("unreachable")
+                results.append(body)
+                return {}
+
+        def run_job(*args):
+            progress = args[-1]
+            for stage in ("fetching", "slicing"):
+                progress.set(stage)
+                deadline = time.monotonic() + 5
+                while stage not in stages and time.monotonic() < deadline:
+                    time.sleep(0.01)
+            raise slicing.SliceError("だめ")
+
+        with mock.patch.object(sekiso_slicer, "run_job", side_effect=run_job):
+            sekiso_slicer.handle({"id": 3, "attempt": 2}, Api(), None, "/nonexistent")
+        self.assertEqual(stages[:2], ["fetching", "slicing"])
+        self.assertEqual([(body["ok"], body["stage"]) for body in results], [(False, "slicing")])
+
+    def test_memory_limit_applies_to_the_child(self):
+        limit = "import resource; print(resource.getrlimit(resource.RLIMIT_DATA)[0])"
+        done = subprocess.run(slicing.limited([sys.executable, "-c", limit]), capture_output=True, check=True)
+        self.assertEqual(int(done.stdout), slicing.MEMORY_LIMIT)
 
 
 if __name__ == "__main__":
