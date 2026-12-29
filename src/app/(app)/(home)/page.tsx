@@ -5,12 +5,12 @@ import { filamentStore } from "@/lib/filament/server";
 import { printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
 import { pickThumbnailSource, sortFiles, sourceKeyOf } from "@/lib/works/catalog";
-import { AutoRefresh } from "./printer/auto-refresh";
-import type { FileGroup } from "./printer/file-picker";
-import { PrintList } from "./printer/print-list";
-import { StatusCard } from "./printer/status-card";
-import { Unrecorded } from "./prints/unrecorded";
-import { WorksList, type WorkCard } from "./works/works-list";
+import { AutoRefresh } from "../printer/auto-refresh";
+import type { FileGroup } from "../printer/file-picker";
+import { PrintList } from "../printer/print-list";
+import { StatusCard } from "../printer/status-card";
+import { Unrecorded } from "../prints/unrecorded";
+import { WorksList, type WorkCard } from "../works/works-list";
 
 // サムネイル本体は読まない。画像のURLに元ファイルと保存時刻の印を付けて、変わったら取り直させる
 function findWorks() {

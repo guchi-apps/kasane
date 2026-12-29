@@ -8,6 +8,7 @@ import { PrintSummary } from "../../printer/print-list";
 import { Fits } from "./fits";
 import { Photos } from "./photos";
 import { ResultForm } from "./result-form";
+import { LinkPending } from "../../link-pending";
 
 export const metadata: Metadata = { title: "印刷の記録 | sekiso" };
 
@@ -37,6 +38,7 @@ export default async function PrintPage({ params }: PageProps<"/prints/[id]">) {
       <p className="mb-2 text-sm">
         <Link href="/" className="text-slate-600 hover:underline">
           ‹ ホーム
+          <LinkPending />
         </Link>
       </p>
       <h1 className="sr-only">印刷の記録</h1>
@@ -48,6 +50,7 @@ export default async function PrintPage({ params }: PageProps<"/prints/[id]">) {
               <p className="mt-1 text-xs">
                 <Link href={`/works/${print.file.workId}`} className="break-all underline">
                   {print.file.work.name} / {print.file.path.split("/").at(-1)}
+                  <LinkPending />
                 </Link>
               </p>
             )}

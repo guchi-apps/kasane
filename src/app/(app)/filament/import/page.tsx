@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { ImportForm } from "./import-form";
+import { LinkPending } from "../../link-pending";
 
 export const metadata: Metadata = { title: "フィラメントの取り込み | sekiso" };
 
@@ -14,6 +15,7 @@ export default async function FilamentImportPage() {
       <p className="text-sm">
         <Link href="/filament" className="text-slate-600 underline">
           ← フィラメント
+          <LinkPending />
         </Link>
       </p>
       <h1 className="mt-2 text-xl font-bold">クラシオのデータを取り込む</h1>

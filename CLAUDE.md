@@ -73,6 +73,10 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `CI_LOGIN_BYPASS_SECRET` が空なら404。手順はREADMEの「開発」
 - **ログイン後の画面**は `src/app/(app)/` に置く。`layout.tsx` の `dynamic = "force-dynamic"` は外さない。
   レイアウトがCookieを読んでいても、これが無いと `next build` がページを実行してDBへ接続しに行く
+- **画面の移動**: 画面を足したら同じ場所に `loading.tsx` を置く（無いと、データが揃うまで前の画面で止まって
+  見える）。ホームは `(app)/(home)/` にある（ホームの枠が他の画面に出ないようにするため）。件数で増える一覧の
+  リンクは `link-pending.tsx` の `IntentLink` を使う。ホームの `router.refresh()`（15秒ごと）は見えている
+  リンクの先読みをすべてやり直し、そのたびに `proxy.ts` がSupabaseへ確認しに行く
 - **DB**: テーブルを足したら `pnpm db:migrate:dev` でマイグレーションを作り、画面の確認に要るデータを
   `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
 - **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、

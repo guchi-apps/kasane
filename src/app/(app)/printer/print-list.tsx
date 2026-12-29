@@ -1,9 +1,9 @@
 import type { Print } from "@prisma/client";
-import Link from "next/link";
 import { formatGrams } from "@/lib/filament/format";
 import { OutcomeTag } from "../prints/outcome-tag";
 import { FilePicker, type FileGroup } from "./file-picker";
 import { formatDateTime } from "./format";
+import { IntentLink } from "../link-pending";
 
 export const STATUS = {
   printing: ["印刷中", "bg-slate-900 text-white"],
@@ -40,9 +40,9 @@ export function PrintList({
               <PrintSummary print={print} usageKeys={usageKeys} now={now} href={`/prints/${print.id}`} />
               <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs">
                 {print.file && (
-                  <Link href={`/works/${print.file.workId}`} className="min-w-0 break-all underline">
+                  <IntentLink href={`/works/${print.file.workId}`} className="min-w-0 break-all underline">
                     {print.file.work.name} / {print.file.path.slice(print.file.path.lastIndexOf("/") + 1)}
-                  </Link>
+                  </IntentLink>
                 )}
                 <FilePicker printId={print.id} fileId={print.fileId} jobName={print.jobName} files={files} />
               </div>
@@ -73,9 +73,9 @@ export function PrintSummary({
         <span className={`shrink-0 rounded-full px-3 py-0.5 text-xs font-bold ${tone}`}>{label}</span>
         <b className="min-w-0 flex-1 text-sm break-words">
           {href ? (
-            <Link href={href} className="underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">
+            <IntentLink href={href} className="underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">
               {print.jobName}
-            </Link>
+            </IntentLink>
           ) : (
             print.jobName
           )}

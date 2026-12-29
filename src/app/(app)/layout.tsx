@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { LinkPending } from "./link-pending";
 
 // ログイン後の画面は利用者とDBに依存する。指定しないと、ビルド時の事前描画でページがDBを読みに行く。
 export const dynamic = "force-dynamic";
@@ -24,18 +25,22 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <>
       <header className="bg-slate-900 pt-[env(safe-area-inset-top)] text-white">
         <nav className="mx-auto flex max-w-5xl items-center justify-between px-4">
-          <Link href="/" className="py-3 text-lg font-bold">
+          <Link href="/" className="relative py-3 text-lg font-bold">
             sekiso
+            <LinkPending place="nav" />
           </Link>
           <div className="flex">
-            <Link href="/fits" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
+            <Link href="/fits" className="relative px-2 py-3 text-sm text-slate-200 hover:text-white">
               はめ合い
+              <LinkPending place="nav" />
             </Link>
-            <Link href="/filament" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
+            <Link href="/filament" className="relative px-2 py-3 text-sm text-slate-200 hover:text-white">
               フィラメント
+              <LinkPending place="nav" />
             </Link>
-            <Link href="/settings" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
+            <Link href="/settings" className="relative px-2 py-3 text-sm text-slate-200 hover:text-white">
               設定
+              <LinkPending place="nav" />
             </Link>
           </div>
         </nav>
