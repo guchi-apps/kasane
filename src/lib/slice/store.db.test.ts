@@ -68,6 +68,25 @@ test("依頼は1回だけ渡し、古い番号の報告は受け付けない", o
   assert.equal(again?.md5, null);
 });
 
+test("依頼し直しを読んだ直後に受け取られたら、上書きしない", options, async () => {
+  await store!.request(fileId, OPTIONS, "PLA");
+  // 依頼し直す側が行を読んでから書くまでの間に、subpcの受け取りを挟む
+  const racing = prisma!.$extends({
+    query: {
+      workFile: {
+        async findFirst({ args, query }) {
+          const found = await query(args);
+          await store!.claim();
+          return found;
+        },
+      },
+    },
+  });
+  await assert.rejects(createSliceStore(racing as unknown as PrismaClient).request(fileId, OPTIONS, "PETG"), SliceError);
+  const row = await prisma!.slice.findUniqueOrThrow({ where: { fileId } });
+  assert.deepEqual([row.status, row.attempt, row.material], ["running", 1, "PLA"]);
+});
+
 test("依頼したあとに元のファイルが変わったら渡さない", options, async () => {
   await store!.request(fileId, OPTIONS, "PLA");
   await prisma!.workFile.update({ where: { id: fileId }, data: { md5: "c".repeat(32) } });

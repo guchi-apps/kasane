@@ -59,13 +59,14 @@ export function createSliceStore(prisma: PrismaClient) {
         await prisma.slice.createMany({ data: { fileId, ...data }, skipDuplicates: true });
         return;
       }
-      if (slicePhase(previous, file.md5, now) === "slicing") {
-        throw new SliceError("スライスしている最中です。終わってからやり直してください");
-      }
-      await prisma.slice.updateMany({
-        where: { id: previous.id, attempt: previous.attempt },
+      const busy = "スライスしている最中です。終わってからやり直してください";
+      if (slicePhase(previous, file.md5, now) === "slicing") throw new SliceError(busy);
+      // 読んだあとに subpc が受け取った依頼は上書きしない（受け取りは attempt を変えないので、状態も条件にする）
+      const { count } = await prisma.slice.updateMany({
+        where: { id: previous.id, attempt: previous.attempt, status: previous.status },
         data: { ...data, attempt: previous.attempt + 1 },
       });
+      if (count !== 1) throw new SliceError(busy);
     },
 
     /** subpcが次の依頼を受け取る。渡した依頼は二度と渡さない */
