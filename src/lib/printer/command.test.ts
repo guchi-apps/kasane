@@ -60,5 +60,8 @@ test("停止は、受信が古くても直近が印刷中なら出せる", () =>
 test("転送名は .gcode.3mf だけ。扱えない文字は置き換える", () => {
   assert.deepEqual(printerFileName("分類/箱_v2.gcode.3mf"), { fileName: "箱_v2.gcode.3mf", jobName: "箱_v2" });
   assert.equal(printerFileName("..a?#b.gcode.3mf")?.jobName, "a__b");
+  // 正規化で半角に変わる記号も置き換える
+  assert.equal(printerFileName("箱／蓋：Ａ＃１％＊？＂＜＞｜＼.gcode.3mf")?.jobName, "箱_蓋_A_1________");
+  assert.equal(printerFileName("… 箱.gcode.3mf")?.jobName, "箱");
   assert.equal(printerFileName("箱.3mf"), null);
 });

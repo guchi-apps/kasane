@@ -107,7 +107,8 @@ export function printerFileName(path: string): { fileName: string; jobName: stri
   const base = path.slice(path.lastIndexOf("/") + 1);
   const match = /^(.*)\.gcode\.3mf$/i.exec(base);
   if (!match) return null;
-  // パスの区切り・FTPやURLで意味を持つ文字・制御文字は置き換える
-  const stem = cleanText(match[1].replace(/[\\/:*?"<>|#%\u0000-\u001f\u007f]/g, "_"), 200).replace(/^\.+/, "");
+  // パスの区切り・FTPやURLで意味を持つ文字・制御文字は置き換える。全角の `／` などが半角に変わるので、正規化が先
+  const safe = match[1].normalize("NFKC").replace(/[\\/:*?"<>|#%\u0000-\u001f\u007f]/g, "_");
+  const stem = cleanText(safe, 200).replace(/^[.\s]+/, "").trimEnd();
   return stem ? { fileName: `${stem}.gcode.3mf`, jobName: stem } : null;
 }
