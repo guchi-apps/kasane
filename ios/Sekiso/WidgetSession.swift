@@ -18,6 +18,16 @@ final class WidgetSession {
         }
     }
 
+    /// アプリを前面に出したときに呼ぶ。鍵が失効していたら取り直す（ウィジェットを長く置いていないと失効する）
+    func appActivated(webView: WKWebView) async {
+        if case .token(let token) = WidgetTokenStore.load() {
+            guard await status(of: "GET", token: token) == 401, WidgetTokenStore.load() == .token(token) else { return }
+            WidgetTokenStore.clear()
+        }
+        // 読み込み中なら、読み終えたときの `pageLoaded` に任せる
+        if !webView.isLoading { await pageLoaded(in: webView) }
+    }
+
     /// 更新の間隔はiOSが決めるので、アプリを開いた・離れたときには自分から頼む
     static func reload() {
         WidgetCenter.shared.reloadAllTimelines()
@@ -43,9 +53,15 @@ final class WidgetSession {
         guard case .token(let token) = WidgetTokenStore.load() else { return }
         WidgetTokenStore.clear()
         Self.reload()
+        _ = await status(of: "DELETE", token: token)
+    }
+
+    /// 応答のステータスコード。通信できなければ nil
+    private func status(of method: String, token: String) async -> Int? {
         var request = URLRequest(url: AppConfig.widgetStatusURL)
-        request.httpMethod = "DELETE"
+        request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        _ = try? await URLSession.shared.data(for: request)
+        let response = try? await URLSession.shared.data(for: request).1
+        return (response as? HTTPURLResponse)?.statusCode
     }
 }

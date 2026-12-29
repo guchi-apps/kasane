@@ -65,7 +65,9 @@ WKWebViewにはWeb Pushが無いので、アプリの端末へはAPNsで送る�
 `ProgressWidget/`。ホーム画面の小・中と、ロック画面の長方形・円。Bundle IDは `com.gucchii.sekiso.ProgressWidget`。
 
 - ウィジェットはWebViewのログインを使えないので、専用の鍵で `/api/widget/status` を自分で読む。鍵は、ログイン中の画面を
-  アプリが読み終えたときに `/api/widget/token` で受け取る（`Sekiso/WidgetSession.swift`）。`/login` を開いたら無効にして消す
+  アプリが読み終えたときに `/api/widget/token` で受け取る（`Sekiso/WidgetSession.swift`）。`/login` を開いたら無効にして消す。
+  90日使わないと失効するので、アプリを前面に出すたびに確かめ、失効していたら取り直す
+- **手元に無い端末の鍵**は、画面からは止められない。`widget_tokens` の行を消す（読めるのは印刷名と進捗だけ）
 - 鍵はKeychainの共有グループで渡す（`Shared/WidgetTokenStore.swift`）。渡すのは鍵だけなので**App Groupは使わない**。
   App Groupは、Apple Developerで両方のApp IDへ割り当てる手作業が要る。値も共有したくなったら、そのときに足す
 - 取得は印刷中が15分、それ以外は30分おきに頼むが、間隔はiOSが決める。残り時間は終了の目安から数え直し、%は取得した時点の値。

@@ -82,6 +82,10 @@ final class WebViewModel: NSObject, ObservableObject {
         load(AppConfig.baseURL)
     }
 
+    func appActivated() {
+        Task { await widgetSession.appActivated(webView: webView) }
+    }
+
     private func closeSheets() {
         // 重ねて開いたページ（写真の拡大など）は閉じる。確認のダイアログは、答えを待つWeb側が止まるので閉じない
         let root = webView.window?.rootViewController
