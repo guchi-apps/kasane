@@ -9,6 +9,7 @@ import { AutoRefresh } from "./printer/auto-refresh";
 import type { FileGroup } from "./printer/file-picker";
 import { PrintList } from "./printer/print-list";
 import { StatusCard } from "./printer/status-card";
+import { Unrecorded } from "./prints/unrecorded";
 import { WorksList, type WorkCard } from "./works/works-list";
 
 // サムネイル本体は読まない。画像のURLに元ファイルと保存時刻の印を付けて、変わったら取り直させる
@@ -52,16 +53,21 @@ function workCards(works: Works): WorkCard[] {
   });
 }
 
+// 印刷中の記録は、終わるまで未記入に数えない
+const UNRECORDED = { outcome: null, status: { not: "printing" } };
+
 export default async function HomePage() {
   // 表示の出し分けはレイアウトが受け持つ。ここではデータを読ませないことだけを担う。
   const current = await getCurrentUser();
   if (current.status !== "authenticated") return null;
 
-  const [record, prints, document, works] = await Promise.all([
+  const [record, prints, document, works, unrecorded, unrecordedTotal] = await Promise.all([
     printerStore.read(),
     printerStore.recentPrints(),
     filamentStore.read(),
     findWorks(),
+    prisma.print.findMany({ where: UNRECORDED, orderBy: { id: "desc" }, take: 5 }),
+    prisma.print.count({ where: UNRECORDED }),
   ]);
   const now = new Date();
   const spool = buildViews(document).find((item) => item.active);
@@ -73,7 +79,10 @@ export default async function HomePage() {
       <h1 className="sr-only">ホーム</h1>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <StatusCard view={buildView(record, now)} spool={spool} />
-        <PrintList prints={prints} usageKeys={usageKeys} files={fileGroups(works)} now={now} />
+        <div className="min-w-0 space-y-4">
+          <Unrecorded prints={unrecorded} total={unrecordedTotal} now={now} />
+          <PrintList prints={prints} usageKeys={usageKeys} files={fileGroups(works)} now={now} />
+        </div>
       </div>
       <h2 className="mt-6 text-xl font-bold">作品</h2>
       <WorksList works={workCards(works)} />

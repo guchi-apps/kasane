@@ -10,6 +10,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { recordAutoUsage, type AutoUsageOutcome } from "../filament/ops.ts";
 import type { createFilamentStore } from "../filament/store.ts";
+import { recordNotices } from "../push/notices.ts";
 import { matchFile } from "./match.ts";
 import { planPrint, type PrintPlan } from "./prints.ts";
 import { applyPost, type PrinterPost, type PrinterRecord, type TransitionEvent } from "./state.ts";
@@ -44,7 +45,7 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
 
     ingest(post: PrinterPost, now = new Date()): Promise<IngestResult> {
       return filament.update(async (document, tx) => {
-        const { record, before, events, usage } = applyPost(await load(tx), post, now);
+        const { record, before, events, newErrors, usage } = applyPost(await load(tx), post, now);
         await save(tx, record);
 
         let outcome: AutoUsageOutcome | undefined;
@@ -76,11 +77,21 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
             },
           });
         }
+        // 知らせる相手の印刷。印刷中に出たエラーなら、いま続いている記録
+        let print = open && (plan.open?.ended || plan.open?.status === "printing") ? open : null;
         if (plan.create) {
           const files = await tx.workFile.findMany({ where: { present: true }, select: { id: true, path: true } });
           const fileId = matchFile(plan.create.jobName, files);
-          await tx.print.create({ data: { ...plan.create, fileId, status: "printing", startedAt: now } });
+          print = await tx.print.create({ data: { ...plan.create, fileId, status: "printing", startedAt: now } });
         }
+        await recordNotices(tx, {
+          print,
+          jobKey: record.snapshot.job.filament?.jobKey ?? null,
+          ended: plan.open?.ended ? (plan.open.status === "finished" ? "finished" : "stopped") : null,
+          progress: record.snapshot.job.progressPercent,
+          newErrors,
+          now,
+        });
         return { events, filament: outcome };
       });
     },

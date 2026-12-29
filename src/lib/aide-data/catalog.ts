@@ -105,4 +105,8 @@ export const TABLE_EXPOSURE: Record<string, { expose: string[] } | { hidden: str
   WorkThumbnail: { hidden: "画像データ" },
   WorkFile: { hidden: "ドライブのファイルIDとパスを含む" },
   Print: { hidden: "印刷の履歴。いまの状態は /api/internal/printer で返す" },
+  PrintPhoto: { hidden: "画像データ" },
+  PrintFit: { hidden: "はめ合いの記録。AIDEから聞く用途がまだ無い" },
+  PrintNotice: { hidden: "通知の送信の控え" },
+  PushSubscription: { hidden: "端末の通知先と鍵を含む" },
 };
