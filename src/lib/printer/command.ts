@@ -10,6 +10,15 @@ import { isActive, type PrinterView, type Snapshot } from "./state.ts";
 export const COMMAND_TTL_MS = 2 * 60_000;
 /** 指示を送ったあと、状態が変わるのを待つ時間 */
 export const CONFIRM_MS = 2 * 60_000;
+/** 収集は5秒ごとに指示を取りに来る。これだけ途切れたら、受け取れないとみなす */
+export const RECEIVE_TIMEOUT_MS = 60_000;
+/** 最後に呼ばれた時刻をDBへ書き直す間隔 */
+export const SEEN_WRITE_MS = 20_000;
+
+export const NOT_RECEIVING_REASON =
+  "DeskMiniが印刷の指示を受け取っていません。DeskMiniで、収集プログラム（sekiso-printer）が動いているか、最新の版か、PRINTER_COMMAND_TOKEN が設定されているかを確かめてください";
+export const STOP_UNREACHABLE_NOTE =
+  "DeskMiniが指示を受け取っていないため、停止が届かないかもしれません。本体で止めてください。";
 
 export type CommandKind = "start" | "stop";
 export type CommandStatus =
@@ -68,6 +77,15 @@ export function commandPhase(command: CommandRow, now: Date): CommandPhase {
 
 export const isInFlight = (phase: CommandPhase) =>
   phase === "waiting" || phase === "transferring" || phase === "starting";
+
+/**
+ * 収集が指示を実行している最中か。実行中は次の指示を取りに来ないので、途切れとは扱わない。
+ * 報告が届かないまま残った指示は、期限で打ち切る。
+ */
+export function isExecuting(command: Pick<CommandRow, "status" | "expiresAt">, now: Date): boolean {
+  if (command.status === "claimed") return now.getTime() < command.expiresAt.getTime();
+  return command.status === "sending" && now.getTime() < command.expiresAt.getTime() + CONFIRM_MS;
+}
 
 export function errorCodesOf(snapshot: Snapshot): string[] {
   return [

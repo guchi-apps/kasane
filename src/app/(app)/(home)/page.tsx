@@ -40,7 +40,7 @@ export default async function HomePage() {
   if (current.status !== "authenticated") return null;
 
   const now = new Date();
-  const [record, prints, document, works, unrecorded, unrecordedTotal, startCommand, stopCommand] = await Promise.all([
+  const [record, prints, document, works, unrecorded, unrecordedTotal, startCommand, stopCommand, receiving] = await Promise.all([
     printerStore.read(),
     printerStore.recentPrints(),
     filamentStore.read(),
@@ -49,6 +49,7 @@ export default async function HomePage() {
     prisma.print.count({ where: UNRECORDED }),
     commandStore.latest("start", now),
     commandStore.latest("stop", now),
+    commandStore.receiving(now),
   ]);
   const printer = buildView(record, now);
   const commands = [stopCommand, startCommand].filter((command) => command !== null).filter((c) => isShown(c, now));
@@ -68,9 +69,9 @@ export default async function HomePage() {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="min-w-0 space-y-4">
           {commands.map((command) => (
-            <CommandCard key={command.id} command={command} now={now} />
+            <CommandCard key={command.id} command={command} now={now} receiving={receiving} />
           ))}
-          <StatusCard view={printer} spool={spool} stop={stopping ? null : stoppableJob(printer)} />
+          <StatusCard view={printer} spool={spool} stop={stopping ? null : stoppableJob(printer)} receiving={receiving} />
         </div>
         <div className="min-w-0 space-y-4">
           <Unrecorded prints={unrecorded} total={unrecordedTotal} now={now} />

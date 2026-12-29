@@ -128,7 +128,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   応答や「印刷中でない」ことではなく、その番号の印刷の終わり方（`PrinterRecord.ended`）で決める。途中で止まれば
   完了、最後まで終われば失敗、分からなければ要確認。画面での確認（停止の相手・
   プレートが空）は、確認した時点の番号（`printKey`・`lastPrintId()`）を一緒に送り、変わっていれば断る。認証は状態の送信とは別の
-  `PRINTER_COMMAND_TOKEN`。AIDEなど外部に操作の口を作らない。アプリから始めた印刷の使用量は、転送した中身から
+  `PRINTER_COMMAND_TOKEN`。状態が届いていても指示の受け取りは止まっていることがあるので、認証を通った呼び出しを
+  `markSeen()` で残し、開始は `startBlocker()`（受け取りも確かめる）で止める。開始直前の `go()` は受け取りを
+  確かめない。開発サーバーでは `/api/printer/command/claim` を呼ぶまで開始できない。AIDEなど外部に操作の口を作らない。アプリから始めた印刷の使用量は、転送した中身から
   読む（SDの `/cache` に古い同名ファイルがありうる）
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが

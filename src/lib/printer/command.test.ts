@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandPhase, printerBlocker, printerFileName, stoppableJob, type CommandRow } from "./command.ts";
+import { commandPhase, isExecuting, printerBlocker, printerFileName, stoppableJob, type CommandRow } from "./command.ts";
 import { applyPost, buildView } from "./state.ts";
 
 const now = new Date("2026-09-21T12:00:00+09:00");
@@ -64,4 +64,14 @@ test("転送名は .gcode.3mf だけ。扱えない文字は置き換える", ()
   assert.equal(printerFileName("箱／蓋：Ａ＃１％＊？＂＜＞｜＼.gcode.3mf")?.jobName, "箱_蓋_A_1________");
   assert.equal(printerFileName("… 箱.gcode.3mf")?.jobName, "箱");
   assert.equal(printerFileName("箱.3mf"), null);
+});
+
+test("指示を実行中とみなすのは、受け取りから送信の報告まで。期限で打ち切る", () => {
+  assert.equal(isExecuting(command("claimed"), at(119)), true);
+  assert.equal(isExecuting(command("claimed"), at(120)), false);
+  assert.equal(isExecuting(command("sending"), at(239)), true);
+  assert.equal(isExecuting(command("sending"), at(240)), false);
+  // 送り終えた後は、次の指示を取りに来る
+  assert.equal(isExecuting(command("sent", { sentAt: at(10) }), at(11)), false);
+  assert.equal(isExecuting(command("pending"), at(1)), false);
 });

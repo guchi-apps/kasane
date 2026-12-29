@@ -23,11 +23,14 @@ export function StatusCard({
   view,
   spool,
   stop,
+  receiving,
 }: {
   view: PrinterView;
   spool: SpoolView | undefined;
   /** 停止を出せる造形。出せないときと、停止の指示の途中は null */
   stop: { name: string; printKey: string | null } | null;
+  /** DeskMiniが指示を受け取れているか */
+  receiving: boolean;
 }) {
   const age = view.ageSeconds === null ? null : `最終受信 ${formatAge(view.ageSeconds)}`;
   const printer = view.printer;
@@ -47,7 +50,7 @@ export function StatusCard({
         <Head tag={tag} tone="bg-slate-300" age={age} />
         <p className="mt-2 text-lg font-bold">{title}</p>
         <p className="mt-1 text-sm text-slate-600">{note}</p>
-        {stop && <StopButton name={stop.name} printKey={stop.printKey} />}
+        {stop && <StopButton name={stop.name} printKey={stop.printKey} unreachable={!receiving} />}
         <div className="mt-3">
           <Spool spool={spool} />
         </div>
@@ -94,7 +97,7 @@ export function StatusCard({
       <div className="mt-2">
         <Spool spool={spool} planned={busy ? job.filament?.totalGrams : undefined} />
       </div>
-      {stop && <StopButton name={stop.name} printKey={stop.printKey} />}
+      {stop && <StopButton name={stop.name} printKey={stop.printKey} unreachable={!receiving} />}
     </section>
   );
 }

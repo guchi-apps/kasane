@@ -7,6 +7,7 @@ import { fileReaderFor, resetFileReader } from "@/lib/works/source";
 export async function GET(request: NextRequest, { params }: RouteContext<"/api/printer/command/[id]/file">) {
   const rejected = rejectCommandRequest(request);
   if (rejected) return rejected;
+  await commandStore.markSeen();
   const id = Number((await params).id);
   const command = Number.isSafeInteger(id) ? await commandStore.fileOf(id) : null;
   if (!command?.file?.present) return NextResponse.json({ error: "not_found" }, { status: 404 });
