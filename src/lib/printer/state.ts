@@ -72,6 +72,8 @@ export type Snapshot = {
     remainingMinutes: number | null;
     estimatedFinishAt: string | null;
     filament: JobFilament | null;
+    /** 収集が印刷1回ごとに付ける番号。停止の相手を見分ける。古い保存内容には無い */
+    printKey?: string | null;
   };
   nozzle: { temperature: number | null; target: number | null };
   bed: { temperature: number | null; target: number | null };
@@ -115,6 +117,7 @@ export type PrinterPost = {
   /** プリンターに繋がっていないときは無い */
   report?: Record<string, unknown> | null;
   jobFilament?: unknown;
+  printKey?: unknown;
 };
 
 export type UsageToDeduct = { jobKey: string; name: string; grams: number; estimated: boolean };
@@ -234,7 +237,7 @@ export function normalizeJobFilament(raw: unknown, jobName: string | null): JobF
 }
 
 /** `observedAt` はプリンターから最後にメッセージを受けた時刻。終了の目安はここから数える */
-export function buildSnapshot(report: Raw, observedAt: Date, jobFilament?: unknown): Snapshot {
+export function buildSnapshot(report: Raw, observedAt: Date, jobFilament?: unknown, printKey?: unknown): Snapshot {
   const rawState = text(report.gcode_state);
   const state = STATE_MAP[rawState ?? ""] ?? "unknown";
   const remaining = integer(report.mc_remaining_time);
@@ -266,6 +269,7 @@ export function buildSnapshot(report: Raw, observedAt: Date, jobFilament?: unkno
       estimatedFinishAt:
         remainingMinutes === null ? null : formatJst(new Date(observedAt.getTime() + remainingMinutes * 60_000)),
       filament: normalizeJobFilament(jobFilament, name),
+      printKey: typeof printKey === "string" && /^[0-9a-f]{32}$/.test(printKey) ? printKey : null,
     },
     nozzle: { temperature: temperature(report.nozzle_temper), target: temperature(report.nozzle_target_temper) },
     bed: { temperature: temperature(report.bed_temper), target: temperature(report.bed_target_temper) },
@@ -355,7 +359,7 @@ export function applyPost(previous: PrinterRecord | null, post: PrinterPost, now
     const parsed = typeof post.lastMessageAt === "string" ? Date.parse(post.lastMessageAt) : NaN;
     const observedAt = Number.isNaN(parsed) ? now : new Date(parsed);
     lastMessageAt = formatJst(observedAt);
-    snapshot = buildSnapshot(report, observedAt, post.jobFilament);
+    snapshot = buildSnapshot(report, observedAt, post.jobFilament, post.printKey);
     if (!gap) before = previous?.snapshot ?? null;
   }
 
@@ -400,7 +404,7 @@ export type PrinterView = ReturnType<typeof buildView>;
 
 /**
  * AIDE向けの応答（`GET /api/internal/printer`）。クラシオの `/api/internal/bambu/printer` と同じ項目名で返す。
- * 造形の識別子を含む `job.filament` は出さない。
+ * 造形の識別子（`job.filament`・`job.printKey`）は出さない。
  */
 export function buildReadResponse(record: PrinterRecord | null, now: Date) {
   const view = buildView(record, now);

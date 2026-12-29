@@ -38,13 +38,14 @@ after(() => prisma?.$disconnect());
 
 let clock = Date.parse("2026-09-21T12:00:00+09:00");
 
-function send(state: string, percent: number, { jobKey = "benchy@1" as string | null, seconds = 30, error = 0 } = {}) {
+function send(state: string, percent: number, { jobKey = "benchy@1" as string | null, seconds = 30, error = 0, printKey = "a".repeat(32) } = {}) {
   clock += seconds * 1000;
   return printer!.ingest(
     {
       connected: true,
       report: { gcode_state: state, mc_percent: percent, subtask_name: "benchy", print_error: error },
       jobFilament: jobKey && { job_key: jobKey, name: "benchy", filaments: [{ id: 1, used_g: 50 }] },
+      printKey,
     },
     new Date(clock),
   );
@@ -358,5 +359,31 @@ test("停止は印刷中でなくなったら完了にする", options, async ()
   await commands.claim(later(1));
   await commands.result(stop.id, "sent", null, later(2));
   await send("FAILED", 10);
+  assert.equal((await commands.latest("stop", later(0)))?.phase, "done");
+});
+
+test("停止の指示は、そのとき動いている印刷の番号を持つ", options, async () => {
+  const { commands } = await idle();
+  const [first, second] = ["1".repeat(32), "2".repeat(32)];
+  await send("RUNNING", 90, { printKey: first });
+  const stop = await commands.createStop(later(0));
+  assert.equal((await commands.claim(later(1)))?.printKey, first);
+  // 同じ名前の次の印刷への指示は、前の指示とは別に作る
+  await send("RUNNING", 1, { printKey: second });
+  const next = await commands.createStop(later(0));
+  assert.notEqual(next.id, stop.id);
+  assert.equal(next.printKey, second);
+  // 番号が分からない印刷には出さない
+  await send("RUNNING", 2, { printKey: "" });
+  await assert.rejects(commands.createStop(later(0)), /見分けられません/);
+});
+
+test("停止の報告が届かなくても、期限後は要確認、止まったのを受信したら完了", options, async () => {
+  const { commands } = await idle();
+  await send("RUNNING", 10);
+  await commands.createStop(later(0));
+  await commands.claim(later(1));
+  assert.equal((await commands.latest("stop", later(120)))?.phase, "needs_check");
+  await send("FAILED", 10, { seconds: 130 });
   assert.equal((await commands.latest("stop", later(0)))?.phase, "done");
 });

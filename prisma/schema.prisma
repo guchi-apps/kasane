@@ -225,6 +225,8 @@ model PrintCommand {
   file       WorkFile? @relation(fields: [fileId], references: [id], onDelete: SetNull)
   /// プリンターのジョブ名（開始は転送するファイル名から `.gcode.3mf` を除いた値）
   jobName    String    @db.VarChar(255)
+  /// 止める印刷の番号（収集が印刷1回ごとに付ける）。停止の指示だけが持つ
+  printKey   String?   @db.Char(32)
   /// 確認画面で見た中身。開始の指示だけが持つ
   md5        String?   @db.VarChar(32)
   size       BigInt?

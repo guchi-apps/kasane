@@ -53,7 +53,10 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
    * 開始を確かめた指示のファイルを返す（記録へ結ぶ）。
    */
   async function settleCommands(tx: Prisma.TransactionClient, snapshot: Snapshot) {
-    const open = await tx.printCommand.findMany({ where: { status: { in: ["sending", "sent"] } } });
+    const open = await tx.printCommand.findMany({
+      // 停止は、送ったあとの報告が届いていないと claimed のまま残る
+      where: { OR: [{ status: { in: ["sending", "sent"] } }, { kind: "stop", status: "claimed" }] },
+    });
     let started: { jobName: string; fileId: number | null } | null = null;
     for (const command of open) {
       const done =

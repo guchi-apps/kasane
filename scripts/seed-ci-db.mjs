@@ -175,6 +175,7 @@ try {
       remainingMinutes: 78,
       estimatedFinishAt: jst(ago(-78)),
       filament: { jobKey: "seed", name: "サンプル ケーブルクリップ", totalGrams: 24.4, filaments: [] },
+      printKey: "0".repeat(32),
     },
     nozzle: { temperature: 219.8, target: 220 },
     bed: { temperature: 55, target: 55 },
