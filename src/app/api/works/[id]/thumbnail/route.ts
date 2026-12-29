@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { pickThumbnailSource, sourceKeyOf } from "@/lib/works/catalog";
+import { acceptsRendered, pickThumbnailSource, pickViewFile, sourceKeyOf } from "@/lib/works/catalog";
 import { ensureThumbnail, saveThumbnail } from "@/lib/works/thumbnail";
 
 const MAX_UPLOAD = 512 * 1024;
@@ -29,7 +29,10 @@ export async function GET(_request: NextRequest, { params }: RouteContext<"/api/
   });
 }
 
-/** 詳細画面がブラウザで描いた画像を受け取る。3MFの中に画像があるときは、そちらを残す。 */
+/**
+ * 詳細画面がブラウザで描いた画像を受け取る。3MFの中に画像があるときは、そちらを残す。
+ * `?file=` は描いたファイルの印で、今の既定の表示ファイルと違えば受け取らない。
+ */
 export async function POST(request: NextRequest, { params }: RouteContext<"/api/works/[id]/thumbnail">) {
   const current = await getCurrentUser();
   if (current.status !== "authenticated") return fail(401, "unauthorized");
@@ -42,9 +45,11 @@ export async function POST(request: NextRequest, { params }: RouteContext<"/api/
   }
   const work = await findFiles((await params).id);
   const source = work && pickThumbnailSource(work.files);
-  if (!work || !source) return fail(404, "not_found");
-  if (!(await ensureThumbnail(work.id, work.files))) {
-    await saveThumbnail(work.id, sourceKeyOf(source), data);
-  }
+  const drawn = work && pickViewFile(work.files);
+  if (!work || !source || !drawn) return fail(404, "not_found");
+  if (request.nextUrl.searchParams.get("file") !== sourceKeyOf(drawn)) return fail(409, "stale_file");
+  await ensureThumbnail(work.id, work.files);
+  const stored = await prisma.workThumbnail.findUnique({ where: { workId: work.id } });
+  if (acceptsRendered(source, stored)) await saveThumbnail(work.id, sourceKeyOf(source), data);
   return new Response(null, { status: 204 });
 }

@@ -62,8 +62,8 @@ VPSはプリンターと同じLANにいないので、DeskMini の常駐プロ�
 
 ### 収集プログラムを動かす（DeskMini）
 
-**クラシオからの切り替え（#8）までは起動しない。** クラシオの収集と二重に動くと、同じ印刷を両方が引き、
-`pushall` の間隔も割れる。
+**クラシオからの切り替えまでは起動しない**（手順は [docs/switch-from-kurashio.md](docs/switch-from-kurashio.md)）。
+クラシオの収集と二重に動くと、同じ印刷を両方が引き、`pushall` の間隔も割れる。
 
 ```bash
 cd ~/apps/sekiso
@@ -98,7 +98,8 @@ systemctl --user restart sekiso-printer.service
 
 ## フィラメントの取り込み（クラシオから）
 
-切り替え（#8）が終わるまで、フィラメントの正本はクラシオ。画面は `/filament/import`。
+切り替え（[docs/switch-from-kurashio.md](docs/switch-from-kurashio.md)）が終わるまで、フィラメントの正本は
+クラシオ。**終わった後は取り込まない**（sekiso で付いた使用量が消える）。画面は `/filament/import`。
 
 1. 取り込むデータ: クラシオのDBの `app_settings` で、キー `filament_spools` の値（JSON）を書き出す。
    `mysql --raw -N -e "SELECT setting_value FROM app_settings WHERE setting_key='filament_spools'" <DB名> > filament.json`
@@ -109,6 +110,14 @@ systemctl --user restart sekiso-printer.service
 
 残量の計算は `src/lib/filament/calc.ts`。計算テストの期待値（`kurashio-remaining.json`）は、
 クラシオの `compute_remaining()` に架空のデータを通して作った。
+
+## AIDE向けの読み取り口
+
+`Authorization: Bearer <AIDE_DATA_TOKEN>` で認証する。読み取り専用で、未設定なら閉じる。
+
+- `GET /api/internal/printer`: プリンターの状態。現在値（`printer`）は `online` のときだけ入る
+- `GET /api/aide-data/catalog`・`POST /api/aide-data/query`: フィラメントの在庫（`filament_spools`）。
+  契約は guchi-apps/aide の `docs/app-data-contract.md`
 
 ## Googleドライブの取り込み
 
