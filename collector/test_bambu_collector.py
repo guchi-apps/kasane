@@ -680,5 +680,279 @@ class TestJobTracking(unittest.TestCase):
         assert any("自動では引かれません" in line for line in logs.output)
 
 
+def _sliced(model="N1", material="PLA"):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("Metadata/plate_1.gcode", "; sample")
+        archive.writestr(
+            "Metadata/slice_info.config",
+            f'<config><plate><metadata key="printer_model_id" value="{model}"/>'
+            f'<filament id="1" type="{material}" color="#FFFFFF" used_g="3.2"/></plate></config>',
+        )
+    return buffer.getvalue()
+
+
+class _Api:
+    def __init__(self, data, go=True, on_go=None):
+        self.data, self.go, self.on_go = data, go, on_go
+        self.calls = []
+
+    def download(self, _command_id):
+        return self.data
+
+    def post(self, path, body):
+        self.calls.append((path, body))
+        if path.endswith("/go"):
+            if self.on_go:
+                self.on_go()
+            return {"ok": self.go}
+        return {"status": "ok"}
+
+    def results(self):
+        return [body["result"] for path, body in self.calls if path.endswith("/result")]
+
+
+class _Link:
+    def __init__(self, monitor, response="success", ok=True):
+        self.monitor, self.response, self.ok = monitor, response, ok
+        self.sent = []
+
+    def connected(self):
+        return True
+
+    def publish(self, payload):
+        self.sent.append(payload["print"]["command"])
+        if self.ok and self.response:
+            self.monitor.handle_message(
+                json.dumps({"print": {"command": payload["print"]["command"], "result": self.response}}).encode()
+            )
+        return self.ok
+
+
+class CommandRunnerTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.monitor = bambu.BambuMonitor()
+        self.monitor.handle_message(_message(**_full_report()))
+        self.uploads = []
+        self.now = 0.0
+        self.data = _sliced()
+
+    def command(self, **overrides):
+        return {
+            "id": 1, "kind": "start", "job_name": "sample", "expires_in": 120, "material": "PLA",
+            "size": len(self.data), "md5": bambu.hashlib.md5(self.data).hexdigest(), **overrides,
+        }
+
+    def run_command(self, command, api=None, link=None, upload=None, poll=False):
+        api = api or _Api(self.data)
+        link = link or _Link(self.monitor)
+        runner = bambu.CommandRunner(
+            {"host": "printer", "access_code": "code"}, self.monitor, link, api, threading.Event(),
+            handled_file=os.path.join(self.directory.name, "handled"),
+            upload=upload or (lambda _h, _a, name, _d: self.uploads.append(name)),
+            clock=lambda: self.now, settle=0,
+        )
+        if poll:
+            runner.poll()
+        else:
+            runner.handle(command, self.now)
+        return api, link
+
+    def test_starts_once_even_if_the_same_command_comes_again(self):
+        api, link = self.run_command(self.command())
+        self.assertEqual(self.uploads, ["sample.gcode.3mf"])
+        self.assertEqual(link.sent, ["project_file"])
+        self.assertEqual(api.results(), ["sent"])
+        _, again = self.run_command(self.command(), link=link)
+        self.assertEqual(again.sent, ["project_file"])
+
+    def test_does_not_start_after_expiry_during_upload(self):
+        def slow(*_args):
+            self.now = 121.0
+
+        api, link = self.run_command(self.command(), upload=slow)
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+
+    def test_does_not_start_when_the_server_refuses(self):
+        api, link = self.run_command(self.command(), api=_Api(self.data, go=False))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), [])
+
+    def test_does_not_start_when_the_printer_became_busy(self):
+        busy = lambda: self.monitor.handle_message(_message(gcode_state="RUNNING"))
+        api, link = self.run_command(self.command(), api=_Api(self.data, on_go=busy))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+
+    def test_rejects_changed_contents_and_other_machines(self):
+        api, link = self.run_command(self.command(md5="0" * 32))
+        self.data = _sliced(model="N2S")
+        other, _ = self.run_command(self.command(id=2), link=link)
+        self.assertEqual(link.sent, [])
+        self.assertEqual(self.uploads, [])
+        self.assertEqual(api.results() + other.results(), ["failed", "failed"])
+
+    def test_reports_unknown_when_publish_fails(self):
+        api, _ = self.run_command(self.command(), link=_Link(self.monitor, ok=False))
+        self.assertEqual(api.results(), ["unknown"])
+
+    def printing(self, state="RUNNING", percent=50):
+        self.monitor.handle_message(_message(gcode_state=state, subtask_name="sample", mc_percent=percent))
+        return self.monitor.snapshot(True).get("print_key")
+
+    def test_stops_only_the_instructed_print(self):
+        first = self.printing()
+        self.assertTrue(first)
+        self.assertEqual(self.printing("PAUSE", 60), first)
+        # 指示を待つあいだに終わり、同じ名前の次の印刷が始まった
+        self.assertIsNone(self.printing("FINISH", 100))
+        second = self.printing("PREPARE", 100)
+        self.assertNotEqual(second, first)
+        api, link = self.run_command(self.command(kind="stop", print_key=first))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+        # 準備中に残っていた進捗から戻っても、同じ印刷
+        self.assertEqual(self.printing("RUNNING", 0), second)
+        _, link = self.run_command(self.command(id=2, kind="stop", print_key=second))
+        self.assertEqual(link.sent, ["stop"])
+
+    def test_does_not_stop_the_next_print_after_missing_the_end(self):
+        first = self.printing(percent=90)
+        self.monitor.new_session()
+        # 全状態を受け取り直すまでは、古い状態で判断しない
+        _, link = self.run_command(self.command(kind="stop", print_key=first))
+        self.assertEqual(link.sent, [])
+        self.monitor.handle_message(
+            _message(**_full_report(gcode_state="RUNNING", subtask_name="sample", mc_percent=3))
+        )
+        self.assertNotEqual(self.monitor.print_key, first)
+        _, link = self.run_command(self.command(id=2, kind="stop", print_key=first))
+        self.assertEqual(link.sent, [])
+
+    def test_can_stop_the_same_print_after_reconnecting(self):
+        key = self.printing(percent=40)
+        self.monitor.new_session()
+        self.monitor.handle_message(
+            _message(**_full_report(gcode_state="RUNNING", subtask_name="sample", mc_percent=41))
+        )
+        _, link = self.run_command(self.command(kind="stop", print_key=key))
+        self.assertEqual(link.sent, ["stop"])
+
+    def test_reports_unknown_when_the_printer_does_not_answer_a_stop(self):
+        timeout, bambu.RESPONSE_TIMEOUT = bambu.RESPONSE_TIMEOUT, 0.01
+        self.addCleanup(setattr, bambu, "RESPONSE_TIMEOUT", timeout)
+        silent = _Link(self.monitor, response=None)
+        # 開始は、印刷が始まったかをサーバーが確かめる
+        started, _ = self.run_command(self.command(), link=silent)
+        self.assertEqual(started.results(), ["sent"])
+        key = self.printing()
+        stopped, _ = self.run_command(self.command(id=2, kind="stop", print_key=key), link=silent)
+        self.assertEqual(silent.sent, ["project_file", "stop"])
+        self.assertEqual(stopped.results(), ["unknown"])
+        answered, _ = self.run_command(self.command(id=3, kind="stop", print_key=key))
+        self.assertEqual(answered.results(), ["sent"])
+
+    def reconnect(self, state, percent, gap=5.0):
+        """`gap` 秒切れたあと、同じ名前の印刷の全状態を受け取る。"""
+        self.monitor.new_session()
+        lost_at = self.monitor.last_message_at.timestamp()
+        self.monitor._now = lambda: lost_at + gap
+        # 全状態より先に差分だけが届いても、同じ印刷だと決めない
+        self.monitor.handle_message(_message(nozzle_temper=200))
+        self.monitor.handle_message(
+            _message(**_full_report(gcode_state=state, subtask_name="sample", mc_percent=percent))
+        )
+        return self.monitor.print_key
+
+    def test_print_key_changes_unless_the_same_print_is_confirmed_after_reconnecting(self):
+        for state, percent, gap, same in [
+            ("RUNNING", 50, 5, True),
+            ("PAUSE", 51, 60, True),
+            ("RUNNING", 60, 61, False),  # 長く切れていた
+            ("RUNNING", 49, 5, False),  # 進捗が戻った
+            ("PREPARE", 50, 5, False),  # 次の印刷の準備中かもしれない
+        ]:
+            with self.subTest(state=state, percent=percent, gap=gap):
+                self.monitor = bambu.BambuMonitor()
+                self.monitor.handle_message(_message(**_full_report()))
+                before = self.printing(percent=50)
+                after = self.reconnect(state, percent, gap)
+                self.assertTrue(after)
+                self.assertEqual(after == before, same)
+                # 確かめたあとは、同じ印刷の続きで変わらない
+                self.assertEqual(self.printing(percent=70), after)
+
+    def test_does_not_stop_the_next_print_preparing_after_reconnecting(self):
+        key = self.printing(percent=90)
+        self.reconnect("PREPARE", 90)
+        api, link = self.run_command(self.command(kind="stop", print_key=key))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+
+    def test_expiry_counts_the_time_spent_receiving_the_command(self):
+        key = self.printing()
+        for number, (delay, sent) in enumerate([(1.0, ["stop"]), (5.0, [])], start=1):
+            command = self.command(id=number, kind="stop", print_key=key, expires_in=2)
+            api = _Api(self.data)
+            post = api.post
+
+            def slow(path, body):
+                if path == "/claim":
+                    self.now += delay
+                    return {"command": command}
+                return post(path, body)
+
+            api.post = slow
+            _, link = self.run_command(command, api=api, poll=True)
+            self.assertEqual(link.sent, sent)
+
+    def test_does_not_stop_after_the_status_went_silent_while_connected(self):
+        key = self.printing(percent=50)
+        last = self.monitor.last_message_at.timestamp()
+        self.monitor._now = lambda: last + 61
+        api, link = self.run_command(self.command(kind="stop", print_key=key))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+        # 受信が戻っても、途切れているあいだに次の印刷へ変わったかもしれないので、前の番号は使わない
+        self.monitor.handle_message(_message(nozzle_temper=200))
+        after = self.monitor.print_key
+        self.assertNotEqual(after, key)
+        _, link = self.run_command(self.command(id=2, kind="stop", print_key=key))
+        self.assertEqual(link.sent, [])
+        _, link = self.run_command(self.command(id=3, kind="stop", print_key=after))
+        self.assertEqual(link.sent, ["stop"])
+
+    def test_keeps_the_print_key_over_a_short_silence(self):
+        key = self.printing(percent=50)
+        last = self.monitor.last_message_at.timestamp()
+        self.monitor._now = lambda: last + 60
+        _, link = self.run_command(self.command(kind="stop", print_key=key))
+        self.assertEqual(link.sent, ["stop"])
+        self.assertEqual(self.printing(percent=51), key)
+
+    def test_does_not_stop_without_a_print_key(self):
+        self.printing()
+        _, link = self.run_command(self.command(kind="stop"))
+        self.assertEqual(link.sent, [])
+
+    def test_app_job_uses_the_uploaded_usage_without_reading_the_sd_card(self):
+        path = os.path.join(self.directory.name, "app-job.json")
+        self.monitor = bambu.BambuMonitor(app_job_file=path)
+        self.monitor.handle_message(_message(**_full_report()))
+        self.run_command(self.command())
+        self.monitor.handle_message(_message(gcode_state="RUNNING", subtask_name="sample"))
+        self.assertEqual(self.monitor.job_filament["filaments"][0]["used_g"], 3.2)
+        self.assertIsNone(self.monitor.take_fetch_request())
+        # 再起動しても、同じ造形なら使える。終わったら捨てる
+        restarted = bambu.BambuMonitor(app_job_file=path)
+        restarted.handle_message(_message(gcode_state="RUNNING", subtask_name="sample"))
+        self.assertIsNotNone(restarted.job_filament)
+        restarted.handle_message(_message(gcode_state="FINISH"))
+        self.assertFalse(os.path.exists(path))
+
+
 if __name__ == "__main__":
     unittest.main()

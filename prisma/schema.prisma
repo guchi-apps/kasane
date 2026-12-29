@@ -83,7 +83,8 @@ model WorkFile {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  prints Print[]
+  prints   Print[]
+  commands PrintCommand[]
 
   @@index([workId])
   @@map("files")
@@ -217,6 +218,38 @@ model PrintFit {
 
   @@index([printId])
   @@map("print_fits")
+}
+
+/// 画面から出した印刷の開始・停止の指示。収集プログラムが1回だけ受け取る（src/lib/printer/command.ts）。
+model PrintCommand {
+  id         Int       @id @default(autoincrement())
+  /// start / stop
+  kind       String    @db.VarChar(8)
+  /// pending / claimed / sending / sent / confirmed / failed / canceled / unknown
+  status     String    @db.VarChar(16)
+  fileId     Int?
+  file       WorkFile? @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  /// プリンターのジョブ名（開始は転送するファイル名から `.gcode.3mf` を除いた値）
+  jobName    String    @db.VarChar(255)
+  /// 止める印刷の番号（収集が印刷1回ごとに付ける）。停止の指示だけが持つ
+  printKey   String?   @db.Char(32)
+  /// 確認画面で見た中身。開始の指示だけが持つ
+  md5        String?   @db.VarChar(32)
+  size       BigInt?
+  material   String?   @db.VarChar(20)
+  /// 失敗の理由（画面に出す）
+  message    String?   @db.VarChar(200)
+  createdAt  DateTime
+  /// これを過ぎた指示は実行しない
+  expiresAt  DateTime
+  claimedAt  DateTime?
+  sentAt     DateTime?
+  /// 画面で閉じた
+  dismissedAt DateTime?
+
+  @@index([status])
+  @@index([fileId])
+  @@map("print_commands")
 }
 
 /// 印刷の通知。key の一意制約で、同じ印刷の同じ知らせを1回にする（src/lib/push/notices.ts）。

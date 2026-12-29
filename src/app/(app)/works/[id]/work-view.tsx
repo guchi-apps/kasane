@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { ModelViewer } from "@/components/model-viewer";
 import { NO_CATEGORY, VIEWABLE_TYPES, type WorkFields } from "@/lib/works/catalog";
@@ -7,6 +8,7 @@ import type { Keep } from "@/lib/works/keep";
 import { IntentLink } from "../../link-pending";
 import { KeepButtons } from "../keep-buttons";
 import { mergeWork, updateWork, type ActionState } from "./actions";
+import { LinkPending } from "../../link-pending";
 import { PhotoGallery, type WorkPhoto } from "./photo-gallery";
 import { RegisterPrint } from "./register-print";
 import { SetPanel, type Part } from "./set-panel";
@@ -18,6 +20,8 @@ export type FileRow = {
   size: number;
   detail: string;
   present: boolean;
+  /** スライス済みの `.gcode.3mf`。「印刷する」を出す */
+  printable: boolean;
 };
 
 const INPUT = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base";
@@ -360,6 +364,12 @@ export function WorkView({
                     </div>
                     {file.present && (
                       <div className="flex shrink-0 gap-1.5">
+                        {file.printable && (
+                          <Link href={`/works/${workId}/print/${file.id}`} className={PRIMARY}>
+                            印刷する
+                            <LinkPending />
+                          </Link>
+                        )}
                         {viewable && file.id !== selected?.id && (
                           <button type="button" className={BUTTON} onClick={() => setSelectedId(file.id)}>
                             表示
