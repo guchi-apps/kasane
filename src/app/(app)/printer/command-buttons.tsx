@@ -40,15 +40,16 @@ export function CommandButton({ id, action }: { id: number; action: "cancel" | "
 }
 
 /** 停止は確認を1回はさむ */
-export function StopButton({ name }: { name: string }) {
-  const [asking, setAsking] = useState(false);
+export function StopButton({ name, printKey }: { name: string; printKey: string | null }) {
+  // 画面は自動で新しくなるので、確認を出したときの印刷を覚えておく。途中で次の印刷に変わっても、それは止めない
+  const [asking, setAsking] = useState<{ name: string; printKey: string | null } | null>(null);
   const { pending, run, message } = useCommand();
   return (
     <div className="mt-3">
       {asking ? (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3">
           <p className="text-sm break-words">
-            印刷中の{name ? `「${name}」` : "造形"}を止めます。途中から再開はできません。
+            印刷中の{asking.name ? `「${asking.name}」` : "造形"}を止めます。途中から再開はできません。
           </p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
@@ -56,19 +57,24 @@ export function StopButton({ name }: { name: string }) {
               className={`${DANGER} h-11`}
               disabled={pending}
               onClick={() => {
-                setAsking(false);
-                run(stopPrint);
+                setAsking(null);
+                run(() => stopPrint(asking.printKey));
               }}
             >
               止める
             </button>
-            <button type="button" className={BUTTON} onClick={() => setAsking(false)}>
+            <button type="button" className={BUTTON} onClick={() => setAsking(null)}>
               やめる
             </button>
           </div>
         </div>
       ) : (
-        <button type="button" className={`${DANGER} h-11 w-full`} disabled={pending} onClick={() => setAsking(true)}>
+        <button
+          type="button"
+          className={`${DANGER} h-11 w-full`}
+          disabled={pending}
+          onClick={() => setAsking({ name, printKey })}
+        >
           印刷を止める
         </button>
       )}

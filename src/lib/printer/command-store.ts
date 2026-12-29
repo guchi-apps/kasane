@@ -67,11 +67,15 @@ export function createCommandStore(
       });
     },
 
-    async createStop(now = new Date()) {
+    /** `confirmedKey` は、確認画面で「止める」を選んだ印刷の番号。いま動いている印刷と違えば出さない */
+    async createStop(confirmedKey: string | null, now = new Date()) {
       const job = stoppableJob(buildView(await readPrinter(), now));
       if (!job) throw new CommandError("印刷中ではありません");
       const { name: jobName, printKey } = job;
       if (!printKey) throw new CommandError("止める印刷を見分けられません。少し待ってやり直すか、プリンター本体で止めてください");
+      if (printKey !== confirmedKey) {
+        throw new CommandError("確認した印刷と同じか確かめられませんでした。いまの印刷を見て、もう一度「印刷を止める」を押してください");
+      }
       return filament.update(async (_document, tx) => {
         const previous = await tx.printCommand.findFirst({ where: { kind: "stop" }, orderBy: { id: "desc" } });
         if (previous?.printKey === printKey && isInFlight(commandPhase(previous, now))) return previous;

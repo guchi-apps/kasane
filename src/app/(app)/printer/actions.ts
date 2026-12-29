@@ -71,11 +71,14 @@ export async function startPrint(fileId: number, _previous: string | null, form:
   redirect("/");
 }
 
-export async function stopPrint(): Promise<string | null> {
+/** `printKey` は、確認を出したときに動いていた印刷の番号 */
+export async function stopPrint(printKey: string | null): Promise<string | null> {
   try {
     await requireUser();
-    await commandStore.createStop();
+    await commandStore.createStop(printKey);
   } catch (error) {
+    // 印刷が変わっていたら、いまの印刷でやり直せるように画面も新しくする
+    revalidatePath("/");
     return failureMessage(error);
   }
   revalidatePath("/");

@@ -36,9 +36,11 @@ beforeEach(async () => {
 });
 after(() => prisma?.$disconnect());
 
+/** `send()` が既定で使う印刷の番号 */
+const KEY = "a".repeat(32);
 let clock = Date.parse("2026-09-21T12:00:00+09:00");
 
-function send(state: string, percent: number, { jobKey = "benchy@1" as string | null, seconds = 30, error = 0, printKey = "a".repeat(32) } = {}) {
+function send(state: string, percent: number, { jobKey = "benchy@1" as string | null, seconds = 30, error = 0, printKey = KEY } = {}) {
   clock += seconds * 1000;
   return printer!.ingest(
     {
@@ -352,10 +354,10 @@ test("アプリから始めた印刷は指示のファイルに結び、使用�
 
 test("停止は印刷中でなくなったら完了にする", options, async () => {
   const { commands } = await idle();
-  await assert.rejects(commands.createStop(later(0)));
+  await assert.rejects(commands.createStop(KEY, later(0)));
   await send("RUNNING", 10);
-  const stop = await commands.createStop(later(0));
-  assert.equal((await commands.createStop(later(0))).id, stop.id, "二重に作らない");
+  const stop = await commands.createStop(KEY, later(0));
+  assert.equal((await commands.createStop(KEY, later(0))).id, stop.id, "二重に作らない");
   await commands.claim(later(1));
   await commands.result(stop.id, "sent", null, later(2));
   await send("FAILED", 10);
@@ -366,22 +368,24 @@ test("停止の指示は、そのとき動いている印刷の番号を持つ",
   const { commands } = await idle();
   const [first, second] = ["1".repeat(32), "2".repeat(32)];
   await send("RUNNING", 90, { printKey: first });
-  const stop = await commands.createStop(later(0));
+  const stop = await commands.createStop(first, later(0));
   assert.equal((await commands.claim(later(1)))?.printKey, first);
   // 同じ名前の次の印刷への指示は、前の指示とは別に作る
   await send("RUNNING", 1, { printKey: second });
-  const next = await commands.createStop(later(0));
+  // 前の印刷で確認を出したままなら、次の印刷は止めない
+  await assert.rejects(commands.createStop(first, later(0)), /確認した印刷と同じか/);
+  const next = await commands.createStop(second, later(0));
   assert.notEqual(next.id, stop.id);
   assert.equal(next.printKey, second);
   // 番号が分からない印刷には出さない
   await send("RUNNING", 2, { printKey: "" });
-  await assert.rejects(commands.createStop(later(0)), /見分けられません/);
+  await assert.rejects(commands.createStop(null, later(0)), /見分けられません/);
 });
 
 test("停止の報告が届かなければ、止まったのを受信しても完了にせず、期限後は要確認", options, async () => {
   const { commands } = await idle();
   await send("RUNNING", 10);
-  await commands.createStop(later(0));
+  await commands.createStop(KEY, later(0));
   await commands.claim(later(1));
   await send("FAILED", 10);
   assert.equal((await commands.latest("stop", later(0)))?.phase, "transferring");
@@ -391,7 +395,7 @@ test("停止の報告が届かなければ、止まったのを受信しても�
 test("停止を送る前に印刷が自然に終わったら、完了ではなく収集の失敗の報告を残す", options, async () => {
   const { commands } = await idle();
   await send("RUNNING", 99);
-  const stop = await commands.createStop(later(0));
+  const stop = await commands.createStop(KEY, later(0));
   await commands.claim(later(1));
   await send("FINISH", 100);
   assert.notEqual((await commands.latest("stop", later(0)))?.phase, "done");
@@ -404,7 +408,7 @@ test("停止を送る前に印刷が自然に終わったら、完了ではな�
 test("止まった状態が停止の報告より先に届いても、次の受信で完了にする", options, async () => {
   const { commands } = await idle();
   await send("RUNNING", 10);
-  const stop = await commands.createStop(later(0));
+  const stop = await commands.createStop(KEY, later(0));
   await commands.claim(later(1));
   await send("FAILED", 10);
   await commands.result(stop.id, "sent", null, later(1));
@@ -419,7 +423,7 @@ for (const report of ["sent", "unknown"] as const) {
       test(`停止の結果は印刷の終わり方で決める（${report}・${order}・${end}）`, options, async () => {
         const { commands } = await idle();
         await send("RUNNING", 50);
-        const stop = await commands.createStop(later(0));
+        const stop = await commands.createStop(KEY, later(0));
         await commands.claim(later(1));
         if (reportFirst) await commands.result(stop.id, report, null, later(2));
         // 終わった印刷の番号は届かない
@@ -436,7 +440,7 @@ test("終わり方が分からない停止は要確認のままで、次の印�
   const { commands } = await idle();
   const [first, second] = ["1".repeat(32), "2".repeat(32)];
   await send("RUNNING", 50, { printKey: first });
-  const stop = await commands.createStop(later(0));
+  const stop = await commands.createStop(first, later(0));
   await commands.claim(later(1));
   await commands.result(stop.id, "sent", null, later(2));
   // 受信が途切れたあいだに終わった

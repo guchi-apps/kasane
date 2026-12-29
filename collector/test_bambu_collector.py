@@ -745,7 +745,7 @@ class CommandRunnerTest(unittest.TestCase):
             "size": len(self.data), "md5": bambu.hashlib.md5(self.data).hexdigest(), **overrides,
         }
 
-    def run_command(self, command, api=None, link=None, upload=None):
+    def run_command(self, command, api=None, link=None, upload=None, poll=False):
         api = api or _Api(self.data)
         link = link or _Link(self.monitor)
         runner = bambu.CommandRunner(
@@ -754,7 +754,10 @@ class CommandRunnerTest(unittest.TestCase):
             upload=upload or (lambda _h, _a, name, _d: self.uploads.append(name)),
             clock=lambda: self.now, settle=0,
         )
-        runner.handle(command)
+        if poll:
+            runner.poll()
+        else:
+            runner.handle(command, self.now)
         return api, link
 
     def test_starts_once_even_if_the_same_command_comes_again(self):
@@ -851,6 +854,60 @@ class CommandRunnerTest(unittest.TestCase):
         self.assertEqual(stopped.results(), ["unknown"])
         answered, _ = self.run_command(self.command(id=3, kind="stop", print_key=key))
         self.assertEqual(answered.results(), ["sent"])
+
+    def reconnect(self, state, percent, gap=5.0):
+        """`gap` 秒切れたあと、同じ名前の印刷の全状態を受け取る。"""
+        self.monitor.new_session()
+        lost_at = self.monitor.last_message_at.timestamp()
+        self.monitor._now = lambda: lost_at + gap
+        # 全状態より先に差分だけが届いても、同じ印刷だと決めない
+        self.monitor.handle_message(_message(nozzle_temper=200))
+        self.monitor.handle_message(
+            _message(**_full_report(gcode_state=state, subtask_name="sample", mc_percent=percent))
+        )
+        return self.monitor.print_key
+
+    def test_print_key_changes_unless_the_same_print_is_confirmed_after_reconnecting(self):
+        for state, percent, gap, same in [
+            ("RUNNING", 50, 5, True),
+            ("PAUSE", 51, 60, True),
+            ("RUNNING", 60, 61, False),  # 長く切れていた
+            ("RUNNING", 49, 5, False),  # 進捗が戻った
+            ("PREPARE", 50, 5, False),  # 次の印刷の準備中かもしれない
+        ]:
+            with self.subTest(state=state, percent=percent, gap=gap):
+                self.monitor = bambu.BambuMonitor()
+                self.monitor.handle_message(_message(**_full_report()))
+                before = self.printing(percent=50)
+                after = self.reconnect(state, percent, gap)
+                self.assertTrue(after)
+                self.assertEqual(after == before, same)
+                # 確かめたあとは、同じ印刷の続きで変わらない
+                self.assertEqual(self.printing(percent=70), after)
+
+    def test_does_not_stop_the_next_print_preparing_after_reconnecting(self):
+        key = self.printing(percent=90)
+        self.reconnect("PREPARE", 90)
+        api, link = self.run_command(self.command(kind="stop", print_key=key))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+
+    def test_expiry_counts_the_time_spent_receiving_the_command(self):
+        key = self.printing()
+        for number, (delay, sent) in enumerate([(1.0, ["stop"]), (5.0, [])], start=1):
+            command = self.command(id=number, kind="stop", print_key=key, expires_in=2)
+            api = _Api(self.data)
+            post = api.post
+
+            def slow(path, body):
+                if path == "/claim":
+                    self.now += delay
+                    return {"command": command}
+                return post(path, body)
+
+            api.post = slow
+            _, link = self.run_command(command, api=api, poll=True)
+            self.assertEqual(link.sent, sent)
 
     def test_does_not_stop_without_a_print_key(self):
         self.printing()

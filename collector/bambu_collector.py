@@ -117,6 +117,9 @@ STALE_SECONDS = 180
 #: 指示を取りに行く間隔
 COMMAND_POLL_INTERVAL = 5
 #: 開始してよい `gcode_state`。FAILED は画面で「取り出した」を押したときだけサーバーが通す
+#: 接続が切れていた時間がこれ以内で進捗が戻っていなければ、同じ印刷が続いているとみなす。
+#: 印刷が入れ替わるには、準備（加熱など）を終えて元の進捗を超える必要があり、この時間では起きない
+SAME_PRINT_GAP_SECONDS = 60
 READY_GCODE_STATES = frozenset({"IDLE", "FINISH", "FAILED"})
 STOPPABLE_GCODE_STATES = ACTIVE_GCODE_STATES
 #: `printer_model_id`（A1 mini）
@@ -413,6 +416,9 @@ class BambuMonitor:
         self.print_key: Optional[str] = None
         self._sent_print_key: Optional[str] = None
         self._print_percent: Optional[float] = None
+        #: 接続し直してから、まだ同じ印刷か確かめていない。`_lost_at` は切れる前の最後の受信
+        self._print_unverified = False
+        self._lost_at: Optional[float] = None
         #: 3mf から読めたこの造形の使用量。読めるまで、また造形が変わるまでは None
         self.job_filament: Optional[Dict[str, Any]] = None
         self._sent_job_filament: Optional[Dict[str, Any]] = None
@@ -498,6 +504,9 @@ class BambuMonitor:
         """接続し直したとき。全状態はもう一度 pushall で受け取り直す。"""
         with self._lock:
             self.full_received = False
+            if not self._print_unverified:
+                self._print_unverified = True
+                self._lost_at = self.last_message_at.timestamp() if self.last_message_at else None
 
     def _warn_once(self, key: str, message: str, *args: Any) -> None:
         if key in self._warned:
@@ -576,7 +585,6 @@ class BambuMonitor:
         with self._lock:
             self.report = merge_report(self.report, update)
             self.last_message_at = datetime.datetime.now(JST)
-            self._track_job_locked()
             if len(update) >= FULL_REPORT_MIN_KEYS and not self.full_received:
                 self.full_received = True
                 missing = [key for key in EXPECTED_KEYS if key not in self.report]
@@ -587,6 +595,8 @@ class BambuMonitor:
                         "（項目名が変わった可能性）: %s",
                         ", ".join(missing),
                     )
+            # 全状態を受け取ったかを見るので、full_received を決めたあとに呼ぶ
+            self._track_job_locked()
         return True
 
     def has_change(self) -> bool:
@@ -659,12 +669,19 @@ class BambuMonitor:
     def _track_print_key_locked(self, same: bool) -> None:
         """印刷が変わったら番号を作り直す。終わりを受け取れないまま同じ名前の次の印刷に
         なっていることがあるので、進捗が戻ったときも別の印刷とみなす。
+        接続し直したあとは、同じ印刷だと確かめられなければ作り直す（古い停止の指示を無効にする）。
         """
+        if self._print_unverified and not self.full_received and same:
+            return  # 差分だけでは、切れる前の値と区別できない
         percent = self.report.get("mc_percent")
         # 準備中の進捗は、前の印刷の値が残っていることがあるので使わない
         if self.report.get("gcode_state") not in ("RUNNING", "PAUSE") or not isinstance(percent, (int, float)):
             percent = None
         restarted = percent is not None and self._print_percent is not None and percent < self._print_percent
+        if self._print_unverified and self.full_received:
+            self._print_unverified = False
+            short = self._lost_at is not None and self._now() - self._lost_at <= SAME_PRINT_GAP_SECONDS
+            same = same and short and percent is not None and self._print_percent is not None
         if not same or restarted or self.print_key is None:
             self.print_key = uuid.uuid4().hex
             self._print_percent = None
@@ -1072,6 +1089,8 @@ class CommandRunner:
         # 繋がっていないあいだは受け取らない（指示は期限で無効になる）
         if not self._link.connected():
             return
+        # 期限の残り秒数はサーバーが応答を作った時点のもの。通信の時間だけ延びないように、取りに行く前から数える
+        requested_at = self._clock()
         try:
             command = self._api.post("/claim", {}).get("command")
         except (urllib.error.URLError, OSError, ValueError) as exc:
@@ -1081,10 +1100,10 @@ class CommandRunner:
             return
         self._failing = False
         if command:
-            self.handle(command)
+            self.handle(command, requested_at)
 
-    def handle(self, command: Dict[str, Any]) -> None:
-        deadline = self._clock() + float(command.get("expires_in") or 0)
+    def handle(self, command: Dict[str, Any], requested_at: float) -> None:
+        deadline = requested_at + float(command.get("expires_in") or 0)
         if not self._remember(int(command["id"])):
             LOGGER.warning("実行済みの指示を受け取りました（実行しません）")
             return
