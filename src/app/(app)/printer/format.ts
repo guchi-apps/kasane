@@ -12,6 +12,9 @@ export function formatDateTime(date: Date, now: Date): string {
   return `${day} ${value.slice(11, 16)}`;
 }
 
+/** `2026-12-20`。日本時間 */
+export const formatDay = (date: Date) => formatJst(date).slice(0, 10);
+
 export function formatAge(seconds: number): string {
   if (seconds < 60) return `${Math.max(seconds, 0)}秒前`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}分前`;

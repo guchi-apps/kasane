@@ -7,7 +7,8 @@
  *
  * DBテスト（`store.db.test.ts`）から直接読めるように、`@/` の別名と `lib/db.ts` は使わない。
  */
-import { Prisma, type PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { withRowLock } from "../db-lock.ts";
 import type { FilamentDocument, Material, Spool, Usage, UsageSource, Weighing } from "./calc.ts";
 
 /** 使用中のスプールのID（無ければ空文字）。更新の排他に使う行を兼ねる */
@@ -116,19 +117,6 @@ async function save(tx: Prisma.TransactionClient, before: FilamentDocument, afte
   }
 }
 
-/** デッドロックや書き込みの競合で失敗したトランザクションは、何も書いていないのでやり直せる。 */
-async function retryOnConflict<T>(run: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await run();
-    } catch (error) {
-      const conflict = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
-      if (!conflict || attempt >= 5) throw error;
-      await new Promise((resolve) => setTimeout(resolve, attempt * 20));
-    }
-  }
-}
-
 export function createFilamentStore(prisma: PrismaClient) {
   return {
     /** いまの内容を読む（ロックはしない）。3テーブルが同じ時点になるようにトランザクションで読む。 */
@@ -143,21 +131,12 @@ export function createFilamentStore(prisma: PrismaClient) {
     async update<T>(
       mutate: (document: FilamentDocument, tx: Prisma.TransactionClient) => T | Promise<T>,
     ): Promise<T> {
-      return retryOnConflict(async () => {
-        // ロックする行を用意する。同時に作っても片方は読み飛ばされる（デッドロックになった側はやり直す）
-        await prisma.appSetting.createMany({ data: [{ key: ACTIVE_KEY, value: "" }], skipDuplicates: true });
-        return prisma.$transaction(
-          async (tx) => {
-            // **最初の文にする。** 先に普通の SELECT をすると、ロック待ちの前の内容を読み続ける
-            await tx.$queryRaw`SELECT \`key\` FROM app_settings WHERE \`key\` = ${ACTIVE_KEY} FOR UPDATE`;
-            const document = await load(tx);
-            const before = structuredClone(document);
-            const result = await mutate(document, tx);
-            await save(tx, before, document);
-            return result;
-          },
-          { maxWait: 10_000, timeout: 30_000 },
-        );
+      return withRowLock(prisma, ACTIVE_KEY, async (tx) => {
+        const document = await load(tx);
+        const before = structuredClone(document);
+        const result = await mutate(document, tx);
+        await save(tx, before, document);
+        return result;
       });
     },
   };

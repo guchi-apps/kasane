@@ -10,6 +10,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { recordAutoUsage, type AutoUsageOutcome } from "../filament/ops.ts";
 import type { createFilamentStore } from "../filament/store.ts";
+import { recordNotices } from "../push/notices.ts";
 import { matchFile } from "./match.ts";
 import { planPrint, type PrintPlan } from "./prints.ts";
 import { applyPost, type PrinterPost, type PrinterRecord, type TransitionEvent } from "./state.ts";
@@ -44,7 +45,7 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
 
     ingest(post: PrinterPost, now = new Date()): Promise<IngestResult> {
       return filament.update(async (document, tx) => {
-        const { record, before, events, usage } = applyPost(await load(tx), post, now);
+        const { record, before, events, newErrors, usage } = applyPost(await load(tx), post, now);
         await save(tx, record);
 
         let outcome: AutoUsageOutcome | undefined;
@@ -76,11 +77,21 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
             },
           });
         }
+        // 知らせる相手の印刷。印刷中に出たエラーなら、いま続いている記録
+        let print = open && (plan.open?.ended || plan.open?.status === "printing") ? open : null;
         if (plan.create) {
           const files = await tx.workFile.findMany({ where: { present: true }, select: { id: true, path: true } });
           const fileId = matchFile(plan.create.jobName, files);
-          await tx.print.create({ data: { ...plan.create, fileId, status: "printing", startedAt: now } });
+          print = await tx.print.create({ data: { ...plan.create, fileId, status: "printing", startedAt: now } });
         }
+        await recordNotices(tx, {
+          print,
+          jobKey: record.snapshot.job.filament?.jobKey ?? null,
+          ended: plan.open?.ended ? (plan.open.status === "finished" ? "finished" : "stopped") : null,
+          progress: record.snapshot.job.progressPercent,
+          newErrors,
+          now,
+        });
         return { events, filament: outcome };
       });
     },
@@ -96,15 +107,20 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
 
     recentPrints: (limit = 10) =>
       prisma.print.findMany({
+        // 手で登録した過去の印刷は「最近の印刷」に混ぜない
+        where: { manual: false },
         orderBy: { id: "desc" },
         take: limit,
         include: { file: { select: { id: true, path: true, workId: true, work: { select: { name: true } } } } },
       }),
 
-    /** 画面で選び直した結び付けを保存する。null は解除。無い記録・ファイルは何もしない */
-    async setFile(printId: number, fileId: number | null): Promise<void> {
-      if (fileId !== null && !(await prisma.workFile.findUnique({ where: { id: fileId }, select: { id: true } }))) return;
-      await prisma.print.updateMany({ where: { id: printId }, data: { fileId } });
+    /** 画面で選び直した結び付けを保存する。null は解除。記録かファイルが無ければ保存せず false */
+    async setFile(printId: number, fileId: number | null): Promise<boolean> {
+      const select = { id: true };
+      if (!(await prisma.print.findUnique({ where: { id: printId }, select }))) return false;
+      if (fileId !== null && !(await prisma.workFile.findUnique({ where: { id: fileId }, select }))) return false;
+      await prisma.print.update({ where: { id: printId }, data: { fileId }, select });
+      return true;
     },
   };
 }

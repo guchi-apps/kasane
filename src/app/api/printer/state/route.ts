@@ -1,7 +1,8 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { printerStore } from "@/lib/printer/server";
 import { MAX_JOB_FILAMENT_BYTES, MAX_REPORT_BYTES } from "@/lib/printer/state";
 import { checkBearerToken } from "@/lib/printer/token";
+import { deliverNotices } from "@/lib/push/server";
 
 /**
  * 収集プログラムからの状態の受け口。`src/proxy.ts` のログインの確認から除外しているので、
@@ -34,6 +35,8 @@ export async function POST(request: NextRequest) {
       report: report ?? null,
       jobFilament,
     });
+    // 収集側を待たせないように、応答を返してから送る
+    after(deliverNotices);
     return NextResponse.json({ status: "ok", ...result });
   } catch (error) {
     // 例外の文面（SQL・接続先など）は応答へ返さない

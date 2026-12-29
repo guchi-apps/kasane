@@ -69,10 +69,16 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `scripts/sync-github-secrets.sh` でGitHubへ同期する
 - **ログアウト**: `src/lib/auth-signout.ts` の `signOutThisApp()` を使う。引数なしの `signOut()` は、
   同じSupabaseを使う他アプリ・他端末までログアウトさせる
+- **Server Actionをcurlで確かめる**: IDは `.next/**/server-reference-manifest.json` にある。`Next-Action` ヘッダーを
+  付けて画面のURLへmultipartでPOSTし、`0` に引数のJSON（`FormData` は `"$K1"`）、中身は `_1_<項目名>` で送る
 - **開発用ログイン**: `POST /api/dev/login`（`src/lib/dev-login.ts`）。`NODE_ENV=production` または
   `CI_LOGIN_BYPASS_SECRET` が空なら404。手順はREADMEの「開発」
 - **ログイン後の画面**は `src/app/(app)/` に置く。`layout.tsx` の `dynamic = "force-dynamic"` は外さない。
   レイアウトがCookieを読んでいても、これが無いと `next build` がページを実行してDBへ接続しに行く
+- **画面の移動**: 画面を足したら同じ場所に `loading.tsx` を置く（無いと、データが揃うまで前の画面で止まって
+  見える）。ホームは `(app)/(home)/` にある（ホームの枠が他の画面に出ないようにするため）。件数で増える一覧の
+  リンクは `link-pending.tsx` の `IntentLink` を使う。ホームの `router.refresh()`（15秒ごと）は見えている
+  リンクの先読みをすべてやり直し、そのたびに `proxy.ts` がSupabaseへ確認しに行く
 - **DB**: テーブルを足したら `pnpm db:migrate:dev` でマイグレーションを作り、画面の確認に要るデータを
   `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
 - **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、
@@ -82,7 +88,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `driveFileId` が `seed-` で始まるファイルに架空の箱（`dev-files.ts`）を返す（本番では無効）。ドライブの
   ファイルはメモリに溜めずに流す（本番のヒープ上限は128MB）。3MFの解析は `DOMParser` を使うので
   Workerへ出せない。一覧は3Dモデルを読まず、`work_thumbnails` の画像を使う。ブラウザが描いた画像の受け付けは
-  `acceptsRendered()` で決める（`ensureThumbnail` の `null` は読み取り失敗も含むので、判定に使わない）
+  `acceptsRendered()` で決める（`ensureThumbnail` の `null` は読み取り失敗も含むので、判定に使わない）。
+  `work_thumbnails.sourceKey` は元ファイルの印と一致するとは限らない（画像の無い3MFの代わりにSTLを描くと
+  `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
   改行を含む鍵はbase64にする
 - **プリンター**: DeskMini の `collector/`（Python。テストは `python3 -m unittest discover -s collector`）が
@@ -95,6 +103,15 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く
+- **手で登録した印刷**（`prints.manual`）: 作品詳細の「印刷を登録」で作る。日付だけを持ち（時刻は日本時間の正午）、
+  残量は引かない。ホームの「最近の印刷」「未記入」には出さない。日付の変更と削除は手の記録に限る
+  （プリンターの記録は差し引きと結び付いている）。履歴の並びは登録順ではなく印刷日
+- **印刷の結果**（`src/app/(app)/prints/`・`src/lib/results/`）: 写真は端末で縮小し、保存の直前にサーバーでも
+  `stripJpegMetadata()` を通す（位置情報を消すのを端末任せにしない）。写真はDBに入り、毎日のバックアップ
+  30日分にそのまま乗るので、上限（`MAX_TOTAL_PHOTO_BYTES`）を上げるときはVPSの空きも確かめる
+- **通知**（`src/lib/push/`・`public/sw.js`）: 遷移と同じトランザクションで `print_notices` に足し、応答を返したあとに
+  送る。**二重に届かないことを優先し、送る前に `claimedAt` を付ける。** 届いたか分からない失敗（時間切れ）は
+  送り直さない。通知の種類を足すときは `key` を印刷ごとに一意にする
 - **アイコン**（`public/icon*`・`apple-icon.png`）は暫定。SVGから `rsvg-convert` で書き出している
 
 ## 依存関係の追加
@@ -212,10 +229,17 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新
 
 `claude-review-develop.yml` … `develop`宛PRのリスク判定・自動レビュー・自動マージ（上記）。
 
-自動修復系（`claude-ci-fix.yml`・`claude-conflict-resolve.yml`・`claude-pr-repair.yml`・
-`claude-review-fix.yml`・`deploy-retry.yml`）はまだ置かれていない。issue-deckの画面
-（設定＞フリート運用）は、設定の写し元になるcaller（`claude-issue-dispatch.yml`か既存の修復系）が
-sekisoに無いため、**現状では配れない**（guchi-apps/issue-deck#6578）。
+自動修復系はissue-deckの雛形（`.github/templates/callers/`）から手で置いた（#45）。
+
+- `claude-ci-fix.yml` … `develop`宛PRのCI失敗を直す
+- `claude-conflict-resolve.yml` … `develop`宛PRのコンフリクトを解く
+- `claude-review-fix.yml` … 自動レビューの「要修正」の指摘を直す
+- `claude-pr-repair.yml` … バージョンbump PR・リリースPRのCI失敗やコンフリクトを直す（画面のボタンから）
+- `deploy-retry.yml` … 本番デプロイの一時的な失敗を1回だけ再実行する
+
+`claude-*`の4本の`with:`の`build-env`は、`ci.yml`のBuildステップのプレースホルダーと揃える。
+`CI`・`Deploy to Production`・`Claude Code Review (develop向けPR)`の名前は
+`workflow_run`が購読しているので、変えるときは購読側も直す。
 
 **callerに書ける`with:`は、参照しているタグ時点の再利用ワークフローが持つ入力だけ。**
 宣言されていない入力を渡すとワークフローの読み込み自体が失敗する。

@@ -13,9 +13,9 @@
 - AIDE の参照先を変える PR が用意できている（公開は切り替えの直後）
 - IssueDeck の共有トークンに `SEKISO_AIDE_DATA_TOKEN` がある。値は1Passwordの
   `op://apps/sekiso/aide-data-token` と同じにする
-- DeskMini に sekiso の収集が入っている。README「収集プログラムを動かす（DeskMini）」の、
-  `--dry-run` の**手前まで**（本体チェックアウトの更新・venv・`printer.env`・unit のコピー）を済ませる。
-  `BAMBU_*` はクラシオの収集と同じ値にする
+- DeskMini に sekiso の収集が入っている。本体チェックアウトを更新し、README「収集プログラムを動かす（DeskMini）」の
+  venv・`printer.env`・unit のコピー（`cp`）と `systemctl --user daemon-reload` を済ませる。
+  **`--dry-run` と `enable` はまだ実行しない**。`BAMBU_*` はクラシオの収集と同じ値にする
 
 ## 切り替え
 

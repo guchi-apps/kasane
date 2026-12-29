@@ -7,6 +7,10 @@ import { after, beforeEach, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { addSpool } from "../filament/ops.ts";
 import { createFilamentStore } from "../filament/store.ts";
+import { createPushService, type PushMessage } from "../push/notices.ts";
+import type { PushResult } from "../push/send.ts";
+import { addPhoto } from "../results/photos.ts";
+import { MAX_PHOTOS_PER_PRINT } from "../results/results.ts";
 import { createPrinterStore } from "./store.ts";
 
 const url = process.env.PRINTER_TEST_DATABASE_URL;
@@ -20,6 +24,8 @@ const printer = prisma && filament && createPrinterStore(prisma, filament);
 
 beforeEach(async () => {
   if (!prisma) return;
+  await prisma.printNotice.deleteMany();
+  await prisma.pushSubscription.deleteMany();
   await prisma.print.deleteMany();
   await prisma.workFile.deleteMany();
   await prisma.work.deleteMany();
@@ -30,12 +36,12 @@ after(() => prisma?.$disconnect());
 
 let clock = Date.parse("2026-09-21T12:00:00+09:00");
 
-function send(state: string, percent: number, { jobKey = "benchy@1" as string | null, seconds = 30 } = {}) {
+function send(state: string, percent: number, { jobKey = "benchy@1" as string | null, seconds = 30, error = 0 } = {}) {
   clock += seconds * 1000;
   return printer!.ingest(
     {
       connected: true,
-      report: { gcode_state: state, mc_percent: percent, subtask_name: "benchy" },
+      report: { gcode_state: state, mc_percent: percent, subtask_name: "benchy", print_error: error },
       jobFilament: jobKey && { job_key: jobKey, name: "benchy", filaments: [{ id: 1, used_g: 50 }] },
     },
     new Date(clock),
@@ -128,8 +134,11 @@ test("同じ名前のファイルが1件なら結び付け、画面で選び直�
   [print] = await printer!.recentPrints();
   assert.equal(print.fileId, null);
 
-  await printer!.setFile(print.id, file.id);
-  await printer!.setFile(print.id, file.id + 1000);
+  assert.equal(await printer!.setFile(print.id, file.id), true);
+  // 同じ値の保存は成功、無いファイル・記録は失敗
+  assert.equal(await printer!.setFile(print.id, file.id), true);
+  assert.equal(await printer!.setFile(print.id, file.id + 1000), false);
+  assert.equal(await printer!.setFile(print.id + 1000, null), false);
   [print] = await printer!.recentPrints();
   assert.equal(print.fileId, file.id);
 });
@@ -141,4 +150,132 @@ test("同じ名前のファイルが2件あれば空のまま", options, async (
   await send("RUNNING", 10);
   const [print] = await printer!.recentPrints();
   assert.equal(print.fileId, null);
+});
+
+/** 端末を1台登録し、送った内容を集める */
+async function device(reply: () => PushResult = () => "sent") {
+  const sent: PushMessage[] = [];
+  const service = createPushService(prisma!, async (_target, payload) => {
+    sent.push(JSON.parse(payload));
+    return reply();
+  });
+  await service.subscribe({ endpoint: "https://push.example.com/1", p256dh: "p", auth: "a" });
+  return { sent, service, deliver: () => service.deliver(new Date(clock)) };
+}
+
+test("同じ印刷の完了の通知は1回だけ", options, async () => {
+  const { sent, deliver } = await device();
+  await send("RUNNING", 50);
+  await deliver();
+  assert.deepEqual(sent, []);
+  await send("FINISH", 100);
+  // 続けて受信しても、同時に送ろうとしても、造形が届き直しても増えない
+  await Promise.all([deliver(), deliver()]);
+  await send("FINISH", 100);
+  await send("RUNNING", 50);
+  await send("FINISH", 100);
+  await deliver();
+  const first = await prisma!.print.findFirstOrThrow({ orderBy: { id: "asc" } });
+  assert.deepEqual(sent.map(({ title, body, path }) => [title, body, path]), [
+    ["印刷が終わりました", "benchy", `/prints/${first.id}`],
+  ]);
+  // 刷り直しは別の印刷
+  await send("RUNNING", 10, { jobKey: "benchy@2" });
+  await send("FINISH", 100, { jobKey: "benchy@2" });
+  await deliver();
+  assert.equal(sent.length, 2);
+});
+
+test("エラーは同じ印刷の同じコードで1回、停止と同時なら停止の1通にまとめる", options, async () => {
+  const { sent, deliver } = await device();
+  const [a, b] = [0x03004001, 0x05008002];
+  await send("RUNNING", 10);
+  for (const error of [a, a, 0, a, b]) await send("PAUSE", 20, { error });
+  await deliver();
+  assert.deepEqual(sent.map((message) => message.body), ["benchy・0300_4001", "benchy・0500_8002"]);
+  await send("RUNNING", 30);
+  await send("FAILED", 42, { error: 0x07001000 });
+  await deliver();
+  assert.deepEqual(sent.slice(2).map(({ title, body }) => [title, body]), [
+    ["印刷が停止しました（42%）", "benchy・0700_1000"],
+  ]);
+});
+
+test("終わりが知らせ済みでも新しいエラーは送り、届き直した同じエラーは送らない", options, async () => {
+  const { sent, deliver } = await device();
+  const [a, b] = [0x03004001, 0x05008002];
+  for (const error of [a, a, b]) {
+    await send("RUNNING", 30);
+    await send("FAILED", 42, { error });
+    await deliver();
+  }
+  assert.deepEqual(sent.map(({ title, body }) => [title, body]), [
+    ["印刷が停止しました（42%）", "benchy・0300_4001"],
+    ["プリンターでエラーが出ています", "benchy・0500_8002"],
+  ]);
+});
+
+test("造形の識別子が途中で届いても、同じエラーは1回だけ", options, async () => {
+  const { sent, deliver } = await device();
+  const error = 0x03004001;
+  await send("RUNNING", 10, { jobKey: null });
+  await send("PAUSE", 20, { jobKey: null, error });
+  await send("RUNNING", 20);
+  await send("PAUSE", 20, { error });
+  await deliver();
+  assert.equal(sent.length, 1);
+});
+
+test("写真を同時に送っても、枚数と合計容量の上限を超えない", options, async () => {
+  const create = () => prisma!.print.create({ data: { jobName: "benchy", status: "finished", startedAt: new Date(clock) } });
+  const [a, b, c] = [await create(), await create(), await create()];
+  const data = new Uint8Array(10);
+  const saved = (results: string[]) => results.filter((result) => result === "saved").length;
+  const many = await Promise.all(Array.from({ length: MAX_PHOTOS_PER_PRINT + 3 }, () => addPhoto(prisma!, a.id, data)));
+  assert.equal(saved(many), MAX_PHOTOS_PER_PRINT);
+  assert.equal(await prisma!.printPhoto.count(), MAX_PHOTOS_PER_PRINT);
+  // 残り1枚分の容量へ、別々の印刷から同時に送る
+  const max = (MAX_PHOTOS_PER_PRINT + 1) * data.length;
+  const total = await Promise.all([b, c].map((print) => addPhoto(prisma!, print.id, data, max)));
+  assert.deepEqual(total.sort(), ["saved", "total_full"]);
+  assert.equal(await addPhoto(prisma!, c.id + 1000, data), "not_found");
+});
+
+test("収集が止まっていた間に終わった印刷と、古い未送信は知らせない", options, async () => {
+  const { sent, deliver } = await device();
+  await send("RUNNING", 50);
+  await send("FINISH", 100, { seconds: 600 });
+  await deliver();
+  await send("RUNNING", 10, { jobKey: "benchy@2" });
+  await send("FINISH", 100, { jobKey: "benchy@2" });
+  clock += 2 * 3_600_000;
+  await deliver();
+  assert.deepEqual(sent, []);
+});
+
+test("断られたら送り直し、届いたか分からなければ送り直さず、失効した端末は消す", options, async () => {
+  let reply: PushResult = "failed";
+  const { sent, deliver } = await device(() => reply);
+  const finish = async (jobKey: string) => {
+    await send("RUNNING", 10, { jobKey });
+    await send("FINISH", 100, { jobKey });
+  };
+  await finish("benchy@1");
+  await deliver();
+  reply = "unknown";
+  await deliver();
+  await deliver();
+  assert.equal(sent.length, 2);
+  reply = "gone";
+  await finish("benchy@2");
+  await deliver();
+  assert.equal(await prisma!.pushSubscription.count(), 0);
+});
+
+test("手で登録した過去の印刷は、最近の印刷に混ぜない", options, async () => {
+  const day = new Date("2026-08-15T12:00:00+09:00");
+  await prisma!.print.create({
+    data: { jobName: "サンプルの箱", status: "finished", startedAt: day, endedAt: day, manual: true },
+  });
+  assert.deepEqual(await printer!.recentPrints(), []);
 });

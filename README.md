@@ -96,6 +96,17 @@ rm -f ~/.config/sekiso/printer-cert-8883.pem ~/.config/sekiso/printer-cert-990.p
 systemctl --user restart sekiso-printer.service
 ```
 
+## 印刷の結果と通知
+
+印刷ごとの記録画面（`/prints/<id>`）で、出来・写真・メモ・はめ合いを残す。未記入の印刷はホームに出る。
+はめ合いは `/fits` で相手ごとに見返せる。
+
+- 写真は長辺1600pxのJPEGにし、位置情報などを除いてDBに保存する。1枚500KB・1回6枚・合計100MBまで
+- 完了・停止は1回の印刷につき1通、エラーは同じ印刷の同じコードにつき1通を、登録した端末へ送る（Web Push）。
+  収集が止まっていた間に終わった印刷は知らせず、未記入の一覧にだけ出す
+- 端末の登録は設定画面の「通知」。iPhone・iPadは、ホーム画面に追加したsekisoから開いたときだけ登録できる
+- 署名鍵は `VAPID_PRIVATE_KEY`（`openssl rand -hex 32`）。公開鍵は秘密鍵から計算する。鍵を変えたら、端末を登録し直す
+
 ## フィラメントの取り込み（クラシオから）
 
 切り替え（[docs/switch-from-kurashio.md](docs/switch-from-kurashio.md)）が終わるまで、フィラメントの正本は

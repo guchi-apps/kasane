@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { filamentStore } from "@/lib/filament/server";
 import {
   formatSize,
+  isThumbnailCurrent,
   NO_CATEGORY,
   pickThumbnailSource,
   pickViewFile,
@@ -12,7 +14,10 @@ import {
   sourceKeyOf,
   VIEWABLE_TYPES,
 } from "@/lib/works/catalog";
+import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
+import { LinkPending } from "../../link-pending";
+import { formatDay } from "../../printer/format";
 
 export const metadata: Metadata = { title: "作品 | sekiso" };
 
@@ -24,7 +29,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
 
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id)) notFound();
-  const [work, others] = await Promise.all([
+  const [work, others, prints, document] = await Promise.all([
     prisma.work.findUnique({
       where: { id },
       include: { files: true, thumbnail: true },
@@ -34,8 +39,29 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
       select: { id: true, name: true, category: true, _count: { select: { files: true } } },
       orderBy: [{ name: "asc" }, { id: "asc" }],
     }),
+    prisma.print.findMany({
+      where: { file: { workId: id } },
+      include: {
+        file: { select: { path: true, version: true } },
+        fits: { orderBy: { id: "asc" } },
+        photos: { select: { id: true }, orderBy: { id: "asc" } },
+      },
+    }),
+    filamentStore.read(),
   ]);
   if (!work) notFound();
+  // 手で登録した過去の印刷があるので、登録順ではなく印刷日で並べる
+  const printedAt = (print: (typeof prints)[number]) => print.endedAt ?? print.startedAt;
+  prints.sort((a, b) => printedAt(b).getTime() - printedAt(a).getTime() || b.id - a.id);
+  const lastFinished = prints.find((print) => print.status === "finished");
+  const photos = prints.flatMap((print) =>
+    print.photos.map((photo) => ({
+      id: photo.id,
+      printId: print.id,
+      caption: [formatDay(printedAt(print)), print.file?.version].filter(Boolean).join("・"),
+    })),
+  );
+  const usageKeys = new Set(document.spools.flatMap((item) => item.usages.flatMap((usage) => usage.jobKey ?? [])));
 
   const files = sortFiles(work.files).map((file) => ({
     id: file.id,
@@ -54,11 +80,10 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   }));
   const viewable = work.files.filter((file) => VIEWABLE_TYPES.includes(file.type));
   const source = pickThumbnailSource(work.files);
-  const stored = source && work.thumbnail?.sourceKey === sourceKeyOf(source) && work.thumbnail.data.length > 0;
   const viewFile = pickViewFile(viewable);
   // 描いたファイルの印を付ける。サーバーは、今の表示ファイルと違う画像を受け取らない
   const thumbnailUrl =
-    source && !stored && viewFile
+    source && viewFile && !isThumbnailCurrent(source, viewFile, work.thumbnail)
       ? `/api/works/${id}/thumbnail?file=${encodeURIComponent(sourceKeyOf(viewFile))}`
       : null;
   const { name, category, purpose, dimensions, buildsUrl, memo, printed } = work;
@@ -68,6 +93,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
       <p className="mb-2 text-sm">
         <Link href="/" className="text-slate-600 hover:underline">
           ‹ 作品一覧
+          <LinkPending />
         </Link>
       </p>
       <WorkView
@@ -81,7 +107,11 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
           id: other.id,
           label: `${other.name}（${other.category || NO_CATEGORY}・ファイル${other._count.files}件）`,
         }))}
+        photos={photos}
+        lastPrinted={lastFinished ? formatDay(printedAt(lastFinished)) : null}
+        today={formatDay(new Date())}
       />
+      <PrintHistory prints={prints} usageKeys={usageKeys} />
     </>
   );
 }
