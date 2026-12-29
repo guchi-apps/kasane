@@ -19,8 +19,9 @@ final class WebViewModel: NSObject, ObservableObject {
     private let pathMonitor = NWPathMonitor()
     private var isNetworkAvailable = true
     private var hasStarted = false
-    /// 最後に開こうとした画面。読み込みに失敗すると `webView.url` は前の画面のままなので、再試行はこちらを開く
-    private var lastRequestedURL: URL?
+    /// 読み込みに失敗した画面。失敗すると `webView.url` は前の画面のままなので、再試行はこちらを開く。
+    /// 失敗していないときの「今の画面」は、Next.jsの画面内の移動も反映する `webView.url` を使う
+    private var failedURL: URL?
     /// `/auth/signin` を開いてから認証シートを出すまでのあいだの、ログイン後の戻り先
     private var pendingSignInNext: String?
     /// ダウンロード中のファイルの保存先
@@ -62,11 +63,10 @@ final class WebViewModel: NSObject, ObservableObject {
 
     func retry() {
         failure = nil
-        load(lastRequestedURL ?? AppConfig.baseURL)
+        load(failedURL ?? webView.url ?? AppConfig.baseURL)
     }
 
     private func load(_ url: URL) {
-        lastRequestedURL = url
         webView.load(URLRequest(url: url))
     }
 
@@ -87,6 +87,9 @@ final class WebViewModel: NSObject, ObservableObject {
         // 別の読み込みに置き換わった・自分で止めた（認証シート・ダウンロード・5xx）場合は失敗にしない
         if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
         if nsError.domain == "WebKitErrorDomain", nsError.code == 102 { return }
+
+        let failingURL = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+        failedURL = failingURL.flatMap { AppConfig.isAppURL($0) ? $0 : nil }
 
         let offlineCodes: Set<Int> = [
             NSURLErrorNotConnectedToInternet,
@@ -156,7 +159,6 @@ extension WebViewModel: WKNavigationDelegate {
                 pendingSignInNext = items?.first(where: { $0.name == "next" })?.value ?? "/"
             } else {
                 pendingSignInNext = nil
-                lastRequestedURL = url
             }
             return .allow
         }
@@ -180,6 +182,7 @@ extension WebViewModel: WKNavigationDelegate {
         let response = navigationResponse.response as? HTTPURLResponse
         // 再起動中などの 502/503 を、素のエラーページのまま見せない
         if navigationResponse.isForMainFrame, let response, response.statusCode >= 500 {
+            failedURL = response.url
             failure = .server
             return .cancel
         }
@@ -208,7 +211,12 @@ extension WebViewModel: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // 描画プロセスが落ちると白い画面のまま戻らない
-        load(lastRequestedURL ?? AppConfig.baseURL)
+        // 失敗の画面を出しているあいだは、開こうとしていた画面を読み直す
+        if failure == nil {
+            load(webView.url ?? AppConfig.baseURL)
+        } else {
+            retry()
+        }
     }
 }
 
