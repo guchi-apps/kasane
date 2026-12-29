@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sliceStore } from "@/lib/slice/server";
-import { SLICER_QUIET_MS, isSliceable, slicePhase } from "@/lib/slice/slice";
+import { LOST_MS, SLICER_QUIET_MS, isSliceable, slicePhase } from "@/lib/slice/slice";
 import { AutoRefresh } from "../../../../printer/auto-refresh";
 import { LinkPending } from "../../../../link-pending";
 import { SliceForm } from "./slice-form";
@@ -33,7 +33,8 @@ export default async function SlicePage({ params }: PageProps<"/works/[id]/slice
   if (slice && phase === "waiting" && now.getTime() - slice.requestedAt.getTime() > SLICER_QUIET_MS) {
     const [seen, busy] = await Promise.all([
       sliceStore.seenAt(),
-      prisma.slice.count({ where: { status: "running" } }),
+      // 途中で止まったまま残った行（LOST_MS超え）は数えない
+      prisma.slice.count({ where: { status: "running", claimedAt: { gte: new Date(now.getTime() - LOST_MS) } } }),
     ]);
     quiet = busy === 0 && (seen === null || now.getTime() - seen > SLICER_QUIET_MS);
   }

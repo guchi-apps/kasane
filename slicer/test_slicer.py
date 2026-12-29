@@ -4,7 +4,9 @@ import json
 import os
 import tempfile
 import unittest
+import urllib.error
 import zipfile
+from unittest import mock
 
 import sekiso_slicer
 import slicing
@@ -97,6 +99,22 @@ class HandleTest(unittest.TestCase):
         self.assertEqual(path, "/jobs/3/result")
         self.assertEqual((body["ok"], body["attempt"]), (False, 2))
         self.assertIn("認証", body["message"])
+
+    def test_unaccepted_success_ends_as_failure_keeping_the_drive_file(self):
+        posted = []
+
+        class Api:
+            def post(self, path, body):
+                posted.append(body)
+                if body["ok"]:
+                    raise urllib.error.HTTPError(path, 503, "unavailable", {}, None)
+                return {}
+
+        result = {"driveFileId": "result-1", "md5": "b" * 32, "size": 1, "info": {}}
+        with mock.patch.object(sekiso_slicer, "run_job", return_value=result), mock.patch.object(sekiso_slicer.time, "sleep"):
+            sekiso_slicer.handle({"id": 3, "attempt": 2}, Api(), None, "/nonexistent")
+        self.assertEqual([body["ok"] for body in posted], [True, True, True, False])
+        self.assertEqual((posted[-1]["driveFileId"], posted[-1]["attempt"]), ("result-1", 2))
 
 
 if __name__ == "__main__":

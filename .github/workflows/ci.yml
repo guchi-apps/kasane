@@ -56,6 +56,9 @@ jobs:
       - name: Test (collector)
         run: python3 -m unittest discover -s collector
 
+      - name: Test (slicer)
+        run: python3 -m unittest discover -s slicer
+
       - name: Build
         run: pnpm build:ci
         env:

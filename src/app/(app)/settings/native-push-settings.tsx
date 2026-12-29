@@ -49,7 +49,10 @@ export function NativePushSettings({ configured }: { configured: boolean }) {
     run(async () => {
       const push = nativePush()!;
       const status = await push.postMessage("status");
-      if (status.token && !(await sendDevice("DELETE", status))) return "解除できませんでした";
+      // トークンが無いとサーバーの登録を消せないので、解除できたことにしない
+      if (!status.token || !(await sendDevice("DELETE", status).catch(() => false))) {
+        return "解除できませんでした。通信できる状態で、もう一度試してください";
+      }
       await push.postMessage("disable");
       setOn(false);
       return "この端末では通知を受け取りません";

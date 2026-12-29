@@ -70,4 +70,8 @@ test("指定と報告の形を確かめる", () => {
   assert.equal(parseSliceReport({ ...report, md5: "x" }), null);
   assert.equal(parseSliceReport({ ...report, info: undefined }), null);
   assert.deepEqual(parseSliceReport({ attempt: 2, ok: false, message: "だめ" }), { attempt: 2, ok: false, message: "だめ" });
+  // 失敗の報告に付いた置き場所は、形が正しいときだけ受け取る
+  const failed = { attempt: 2, ok: false, message: "だめ" };
+  assert.deepEqual(parseSliceReport({ ...failed, driveFileId: "result-1" }), { ...failed, driveFileId: "result-1" });
+  assert.deepEqual(parseSliceReport({ ...failed, driveFileId: "../x" }), failed);
 });

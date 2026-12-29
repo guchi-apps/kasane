@@ -1,6 +1,6 @@
 /** 作品のファイルから、実際にプリンターへ送る中身を決める。 */
 import { printerFileName } from "../printer/command.ts";
-import { loadPrintInfo } from "../works/load-print-info.ts";
+import { goneMessage, loadPrintInfo } from "../works/load-print-info.ts";
 import { PrintInfoError } from "../works/print-info.ts";
 import { fileReaderFor, resetFileReader } from "../works/source.ts";
 import { isSliceable, slicePhase, sliceResultPath } from "./slice.ts";
@@ -48,6 +48,8 @@ async function assertSourceUnchanged(file: File, expected: string) {
     current = await fileReaderFor(file).reader.stat(file.driveFileId);
   } catch (error) {
     console.error(`[print] 元ファイルの確認に失敗しました (${error instanceof Error ? error.name : "unknown"})`);
+    const gone = goneMessage(error);
+    if (gone) throw new PrintInfoError(gone);
     resetFileReader();
     throw new PrintInfoError("元のファイルを確かめられませんでした。少し待ってから開き直してください");
   }

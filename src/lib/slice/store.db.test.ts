@@ -68,6 +68,14 @@ test("依頼は1回だけ渡し、古い番号の報告は受け付けない", o
   assert.equal(again?.md5, null);
 });
 
+test("失敗の報告に置き場所があれば残し、次の依頼で上書きさせる", options, async () => {
+  await store!.request(fileId, OPTIONS, "PLA");
+  const claimed = await store!.claim();
+  await store!.report(claimed!.id, { attempt: 1, ok: false, message: "だめ", driveFileId: "result" });
+  await store!.request(fileId, OPTIONS, "PLA");
+  assert.equal((await store!.claim())?.driveFileId, "result");
+});
+
 test("依頼し直しを読んだ直後に受け取られたら、上書きしない", options, async () => {
   await store!.request(fileId, OPTIONS, "PLA");
   // 依頼し直す側が行を読んでから書くまでの間に、subpcの受け取りを挟む

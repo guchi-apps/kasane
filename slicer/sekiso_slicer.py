@@ -104,14 +104,24 @@ def handle(job: Dict[str, Any], api: Api, drive: Optional[Drive], studio: str) -
     finally:
         shutil.rmtree(work, ignore_errors=True)
     report["attempt"] = job["attempt"]
+    if not send_report(api, job["id"], report) and report["ok"]:
+        # 成功を受け付けてもらえないまま終えると、画面が「スライス中」のままになる
+        send_report(api, job["id"], {
+            "ok": False, "attempt": job["attempt"], "driveFileId": report["driveFileId"],
+            "message": "スライス結果を確かめられませんでした。少し待ってからやり直してください",
+        })
+
+
+def send_report(api: Api, job_id: int, report: Dict[str, Any]) -> bool:
     for delay in (0, 5, 30):
         time.sleep(delay)
         try:
-            api.post(f"/jobs/{job['id']}/result", report)
-            LOGGER.info("結果を報告しました（%s: %s）", job["id"], "成功" if report["ok"] else report["message"])
-            return
+            api.post(f"/jobs/{job_id}/result", report)
+            LOGGER.info("結果を報告しました（%s: %s）", job_id, "成功" if report["ok"] else report["message"])
+            return True
         except (urllib.error.URLError, OSError, ValueError) as error:
             LOGGER.warning("結果を報告できませんでした: %s", type(error).__name__)
+    return False
 
 
 def main() -> int:
