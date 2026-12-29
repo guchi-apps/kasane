@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { acceptsRendered, pickThumbnailSource, pickViewFile, sourceKeyOf } from "@/lib/works/catalog";
+import { acceptsRendered, pickThumbnailSource, pickViewFile, renderedKeyOf, sourceKeyOf } from "@/lib/works/catalog";
 import { ensureThumbnail, saveThumbnail } from "@/lib/works/thumbnail";
 
 const MAX_UPLOAD = 512 * 1024;
@@ -50,6 +50,6 @@ export async function POST(request: NextRequest, { params }: RouteContext<"/api/
   if (request.nextUrl.searchParams.get("file") !== sourceKeyOf(drawn)) return fail(409, "stale_file");
   await ensureThumbnail(work.id, work.files);
   const stored = await prisma.workThumbnail.findUnique({ where: { workId: work.id } });
-  if (acceptsRendered(source, stored)) await saveThumbnail(work.id, sourceKeyOf(source), data);
+  if (acceptsRendered(source, drawn, stored)) await saveThumbnail(work.id, renderedKeyOf(source, drawn), data);
   return new Response(null, { status: 204 });
 }
