@@ -2,14 +2,15 @@ import { encryptPayload, type PushKeys } from "./encrypt.ts";
 import { buildVapidAuthorization, type VapidSigningKeys } from "./vapid.ts";
 
 export type PushTarget = PushKeys & { endpoint: string };
+export type PushMessage = { title: string; body: string; path: string; tag: string };
 /** gone は購読の失効（登録を消す）。unknown は応答が無く、届いたかどうか分からない（送り直さない） */
 export type PushResult = "sent" | "gone" | "failed" | "unknown";
 
 /** 端末へ届けられないあいだ、送信先に預かってもらう時間。長い夜間の印刷でも朝に届くようにする */
-const TTL_SECONDS = 12 * 60 * 60;
+export const TTL_SECONDS = 12 * 60 * 60;
 
 /** 1台へ送る。送信先のURLは端末を特定できるので、ログにはホスト名だけを出す。 */
-export async function sendPush(target: PushTarget, payload: string, keys: VapidSigningKeys): Promise<PushResult> {
+export async function sendPush(target: PushTarget, message: PushMessage, keys: VapidSigningKeys): Promise<PushResult> {
   try {
     const response = await fetch(target.endpoint, {
       method: "POST",
@@ -20,7 +21,7 @@ export async function sendPush(target: PushTarget, payload: string, keys: VapidS
         TTL: String(TTL_SECONDS),
         Urgency: "high",
       },
-      body: new Uint8Array(encryptPayload(payload, target)),
+      body: new Uint8Array(encryptPayload(JSON.stringify(message), target)),
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });

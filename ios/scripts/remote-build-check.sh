@@ -17,7 +17,7 @@ rsync -az --delete "$IOS_DIR/" "$HOST:$WORK_DIR/ios/"
 if [[ "${1:-}" == "--generate" ]]; then
   ssh "$HOST" "cd '$WORK_DIR/ios' && PATH=\"/opt/homebrew/bin:\$PATH\" xcodegen generate"
   rsync -az --delete "$HOST:$WORK_DIR/ios/Sekiso.xcodeproj/" "$IOS_DIR/Sekiso.xcodeproj/"
-  rsync -az "$HOST:$WORK_DIR/ios/Sekiso/Info.plist" "$IOS_DIR/Sekiso/Info.plist"
+  rsync -az "$HOST:$WORK_DIR/ios/Sekiso/Info.plist" "$HOST:$WORK_DIR/ios/Sekiso/Sekiso.entitlements" "$IOS_DIR/Sekiso/"
 fi
 
 # SSH先のシェルはzshなので、bashを明示して pipefail で xcodebuild の失敗を伝える

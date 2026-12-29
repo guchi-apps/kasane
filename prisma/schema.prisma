@@ -268,7 +268,7 @@ model PrintNotice {
   @@map("print_notices")
 }
 
-/// 通知を受け取る端末（Web Pushの購読）。
+/// 通知を受け取る端末（Web Pushの購読か、iOSアプリ）。iOSアプリは endpoint がAPNsの送信先のURLで、鍵は空。
 model PushSubscription {
   id           Int      @id @default(autoincrement())
   /// endpoint のSHA-256。endpoint は長さが決まっていないので、これで引く

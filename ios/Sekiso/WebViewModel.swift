@@ -10,6 +10,7 @@ enum LoadFailure {
 }
 
 /// Web版を開く WKWebView と、その読み込み状態を持つ。
+@MainActor
 final class WebViewModel: NSObject, ObservableObject {
     @Published private(set) var failure: LoadFailure?
 
@@ -32,6 +33,9 @@ final class WebViewModel: NSObject, ObservableObject {
         // Cookieを端末に残し、再起動してもログインを保つ
         configuration.websiteDataStore = .default()
         configuration.applicationNameForUserAgent = AppConfig.userAgentApplicationName
+        configuration.userContentController.addScriptMessageHandler(
+            PushNotifications.shared, contentWorld: .page, name: PushNotifications.handlerName
+        )
 
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
@@ -58,7 +62,16 @@ final class WebViewModel: NSObject, ObservableObject {
             DispatchQueue.main.async { self?.networkChanged(available: available) }
         }
         pathMonitor.start(queue: .main)
-        load(AppConfig.baseURL)
+        PushNotifications.shared.onOpen = { [weak self] in self?.openFromNotification() }
+        load(PushNotifications.shared.takePendingURL() ?? AppConfig.baseURL)
+    }
+
+    private func openFromNotification() {
+        guard let url = PushNotifications.shared.takePendingURL() else { return }
+        // 重ねて開いたページ（写真の拡大など）は閉じる。確認のダイアログは、答えを待つWeb側が止まるので閉じない
+        let root = webView.window?.rootViewController
+        if root?.presentedViewController is UINavigationController { root?.dismiss(animated: false) }
+        load(url)
     }
 
     func retry() {

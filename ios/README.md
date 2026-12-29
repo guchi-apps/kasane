@@ -25,10 +25,40 @@
 - 添付ファイルは受け取ってから共有シートへ渡す
 - `confirm()` / `alert()`、写真の撮影の許可、通信できないときの再読み込み
 
+## 通知（APNs）
+
+WKWebViewにはWeb Pushが無いので、アプリの端末へはAPNsで送る。端末の登録は設定画面の「通知」から行う。
+
+- アプリ（`PushNotifications.swift`）は、許可・端末トークン・押したときの移動だけを受け持つ。画面は
+  `webkit.messageHandlers.push` に `status` / `enable` / `disable` を送って状態を受け取り、サーバーへ登録する
+  （`src/lib/push/native.ts`）。登録はアプリを開くたびにやり直す（端末トークンは入れ直しや復元で変わる）
+- 送信先は `push_subscriptions` に、APNsのURLのまま置く。**開発ビルド（Debug）とTestFlightでは接続先が違う**ので、
+  XcodeからはDebugで入れる（Releaseを開発用の署名で入れると、通知は届かない）
+- 鍵は `APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_KEY_P8`（他アプリと共通）
+- 同じiPhoneで、ホーム画面に追加したWeb版の通知も登録していると、両方に届く。どちらかを設定画面で外す
+
+## TestFlightへの配布
+
+本番デプロイが成功すると `ios-testflight-trigger.yml` が `ios-testflight.yml` を起動し、**アプリの中身（`ios/Sekiso/`・
+`ios/Sekiso.xcodeproj/`）が前回の配布から変わったときだけ**、内部テストグループへ配る。Web版だけの更新では配らない。
+
+- 版は `package.json`、ビルド番号は実行番号から、ビルドのときに渡す。`project.yml` の値は手元のビルド用
+- 前回の配布は、タグ `ios-testflight/<ビルド番号>` で見分ける。配り終えたときだけ付く
+- 失敗したら、原因を直して「Re-run failed jobs」。判定だけ試すなら、手動実行で `dry_run` を選ぶ
+- 鍵（`ASC_*`）と署名用の証明書（`IOS_DEV_CERT_*`）は、他アプリと共通の1Passwordの項目から同期する。値を替えたら、
+  このリポジトリでも同期し直す
+
+### 初回の準備（App Store Connectで1回だけ）
+
+1. Apple Developer の Identifiers で、App ID `com.gucchii.sekiso` を Push Notifications 付きで登録する
+2. App Store Connect の「マイApp」で、そのBundle IDのアプリを作る
+3. TestFlightで内部テストグループを1つ作り、自分を加える（2つ以上にするときは、変数 `TESTFLIGHT_GROUP` に名前を入れる）
+4. `ios-testflight.yml` を手動で実行する
+
+2が済むまでは、配布を「要らない」と判定して終わる（失敗にはしない）。
+
 ## まだ無いもの
 
-- TestFlight配布
-- 通知（WKWebViewではWeb Pushが届かない。通知はホーム画面へ追加したWeb版で受ける）
 - ウィジェット
 
 ## ビルドと実機
