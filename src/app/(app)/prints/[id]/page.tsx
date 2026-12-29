@@ -20,7 +20,11 @@ export default async function PrintPage({ params }: PageProps<"/prints/[id]">) {
   const [print, partners, document] = await Promise.all([
     prisma.print.findUnique({
       where: { id },
-      include: { fits: { orderBy: { id: "asc" } }, photos: { select: { id: true }, orderBy: { id: "asc" } } },
+      include: {
+        file: { select: { path: true, workId: true, work: { select: { name: true } } } },
+        fits: { orderBy: { id: "asc" } },
+        photos: { select: { id: true }, orderBy: { id: "asc" } },
+      },
     }),
     prisma.printFit.findMany({ distinct: ["partner"], select: { partner: true }, orderBy: { partner: "asc" } }),
     filamentStore.read(),
@@ -40,6 +44,13 @@ export default async function PrintPage({ params }: PageProps<"/prints/[id]">) {
         <div className="min-w-0 space-y-4">
           <div className="rounded-lg border border-slate-200 bg-white p-4">
             <PrintSummary print={print} usageKeys={usageKeys} now={new Date()} />
+            {print.file && (
+              <p className="mt-1 text-xs">
+                <Link href={`/works/${print.file.workId}`} className="break-all underline">
+                  {print.file.work.name} / {print.file.path.split("/").at(-1)}
+                </Link>
+              </p>
+            )}
           </div>
           <ResultForm printId={id} outcome={print.outcome} memo={print.resultMemo ?? ""} />
         </div>

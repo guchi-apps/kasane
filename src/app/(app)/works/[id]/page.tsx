@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { filamentStore } from "@/lib/filament/server";
 import {
   formatSize,
   NO_CATEGORY,
@@ -12,6 +13,7 @@ import {
   sourceKeyOf,
   VIEWABLE_TYPES,
 } from "@/lib/works/catalog";
+import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
 
 export const metadata: Metadata = { title: "作品 | sekiso" };
@@ -24,7 +26,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
 
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id)) notFound();
-  const [work, others] = await Promise.all([
+  const [work, others, prints, document] = await Promise.all([
     prisma.work.findUnique({
       where: { id },
       include: { files: true, thumbnail: true },
@@ -34,8 +36,19 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
       select: { id: true, name: true, category: true, _count: { select: { files: true } } },
       orderBy: [{ name: "asc" }, { id: "asc" }],
     }),
+    prisma.print.findMany({
+      where: { file: { workId: id } },
+      include: {
+        file: { select: { path: true, version: true } },
+        fits: { orderBy: { id: "asc" } },
+        photos: { select: { id: true }, orderBy: { id: "asc" }, take: 1 },
+      },
+      orderBy: { id: "desc" },
+    }),
+    filamentStore.read(),
   ]);
   if (!work) notFound();
+  const usageKeys = new Set(document.spools.flatMap((item) => item.usages.flatMap((usage) => usage.jobKey ?? [])));
 
   const files = sortFiles(work.files).map((file) => ({
     id: file.id,
@@ -82,6 +95,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
           label: `${other.name}（${other.category || NO_CATEGORY}・ファイル${other._count.files}件）`,
         }))}
       />
+      <PrintHistory prints={prints} usageKeys={usageKeys} now={new Date()} />
     </>
   );
 }

@@ -145,6 +145,7 @@ test("同じ名前のファイルが2件あれば空のまま", options, async (
   await send("RUNNING", 10);
   const [print] = await printer!.recentPrints();
   assert.equal(print.fileId, null);
+});
 
 /** 端末を1台登録し、送った内容を集める */
 async function device(reply: () => PushResult = () => "sent") {
