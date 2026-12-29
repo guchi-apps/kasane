@@ -51,7 +51,7 @@ on:
 
 jobs:
   review:
-    uses: guchi-apps/issue-deck/.github/workflows/reusable-claude-review-develop.yml@workflows/v62
+    uses: guchi-apps/issue-deck/.github/workflows/reusable-claude-review-develop.yml@workflows/v63
     with:
       # 内蔵パターンでは拾えないもののうち、**どのリポジトリにも共通で置けるぶん**だけ。
       #
@@ -70,7 +70,7 @@ jobs:
         ^src/proxy\.ts$|^src/lib/(auth[^/]*|dev-login|request-origin)\.ts$|^src/lib/supabase/|^src/lib/printer/(token|command[^/]*)\.ts$|^src/lib/aide-data/|^src/lib/slice/server\.ts$|^src/lib/widget/|^slicer/(auth|drive)\.py$|^src/app/api/(dev|printer|slicer|internal|aide-data|photos|prints|push|widget)/ :: 認証まわりの変更 (src/proxy.ts, src/lib/ の認証関連, src/lib/aide-data/**, src/lib/slice/server.ts, src/lib/widget/**, slicer/{auth,drive}.py, src/app/api/{dev,printer,slicer,internal,aide-data,photos,prints,push,widget}/**)
       # 上の uses: と同じタグを指定する。片方だけ上げると新しいワークフローで
       # 古いプロンプトが使われる。
-      prompts-ref: workflows/v62
+      prompts-ref: workflows/v63
     secrets: inherit
     permissions:
       contents: write
