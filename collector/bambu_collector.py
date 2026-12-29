@@ -1175,6 +1175,9 @@ class CommandRunner:
             if kind == "project_file":
                 self._monitor.forget_app_job()
             raise CommandFailed("プリンターが指示を受け付けませんでした")
+        # 開始は印刷が始まったかで確かめられる。停止は自然に終わったのと紛れるので、応答が無ければ不明にする
+        if response is None and kind == "stop":
+            raise CommandUnknown("プリンターから応答がありませんでした")
 
     def _report(self, command: Dict[str, Any], result: str, message: Optional[str]) -> None:
         """結果の報告だけは送り直す（指示は実行し直さない）。"""

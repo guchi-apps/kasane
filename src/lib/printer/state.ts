@@ -109,6 +109,8 @@ export type PrinterRecord = {
   snapshot: Snapshot | null;
   /** 完了・停止を「取り出した」で確認済み */
   acknowledged: boolean;
+  /** 最後に終わりを見届けた印刷の番号と終わり方。収集は終わると番号を消すので、停止の結果を確かめるために残す */
+  ended?: { printKey: string; state: "finished" | "failed" } | null;
 };
 
 export type PrinterPost = {
@@ -363,6 +365,13 @@ export function applyPost(previous: PrinterRecord | null, post: PrinterPost, now
     if (!gap) before = previous?.snapshot ?? null;
   }
 
+  // 直前まで動いていた印刷の終わりだけを残す。受信が途切れたあとは、どの印刷の終わりか分からない
+  const endedKey = before && isActive(before.state) ? before.job.printKey : null;
+  const ended =
+    endedKey && (snapshot?.state === "finished" || snapshot?.state === "failed")
+      ? { printKey: endedKey, state: snapshot.state }
+      : (previous?.ended ?? null);
+
   const record: PrinterRecord = {
     receivedAt: formatJst(now),
     connected: post.connected,
@@ -371,6 +380,7 @@ export function applyPost(previous: PrinterRecord | null, post: PrinterPost, now
     snapshot,
     // 次の造形が始まったら確認を外す
     acknowledged: report && isActive(snapshot?.state) ? false : (previous?.acknowledged ?? false),
+    ended,
   };
   return {
     record,

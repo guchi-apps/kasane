@@ -838,6 +838,20 @@ class CommandRunnerTest(unittest.TestCase):
         _, link = self.run_command(self.command(kind="stop", print_key=key))
         self.assertEqual(link.sent, ["stop"])
 
+    def test_reports_unknown_when_the_printer_does_not_answer_a_stop(self):
+        timeout, bambu.RESPONSE_TIMEOUT = bambu.RESPONSE_TIMEOUT, 0.01
+        self.addCleanup(setattr, bambu, "RESPONSE_TIMEOUT", timeout)
+        silent = _Link(self.monitor, response=None)
+        # 開始は、印刷が始まったかをサーバーが確かめる
+        started, _ = self.run_command(self.command(), link=silent)
+        self.assertEqual(started.results(), ["sent"])
+        key = self.printing()
+        stopped, _ = self.run_command(self.command(id=2, kind="stop", print_key=key), link=silent)
+        self.assertEqual(silent.sent, ["project_file", "stop"])
+        self.assertEqual(stopped.results(), ["unknown"])
+        answered, _ = self.run_command(self.command(id=3, kind="stop", print_key=key))
+        self.assertEqual(answered.results(), ["sent"])
+
     def test_does_not_stop_without_a_print_key(self):
         self.printing()
         _, link = self.run_command(self.command(kind="stop"))

@@ -49,26 +49,34 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
   }
 
   /**
-   * 受信した状態で指示の結果を確かめる。開始は同じ名前の印刷が始まったら、停止は送った報告のあとに
-   * 印刷中でなくなっていたら完了。
+   * 受信した状態で指示の結果を確かめる。開始は、同じ名前の印刷が始まったら完了。
    * 開始を確かめた指示のファイルを返す（記録へ結ぶ）。
    */
-  async function settleCommands(tx: Prisma.TransactionClient, snapshot: Snapshot) {
-    const open = await tx.printCommand.findMany({
-      // claimed の停止は、まだ送っていないかもしれない。先に印刷が自然に終わっても、停止の完了にはしない
-      where: { status: { in: ["sending", "sent"] } },
-    });
+  async function settleStart(tx: Prisma.TransactionClient, snapshot: Snapshot) {
+    if (!isActive(snapshot.state)) return null;
+    const open = await tx.printCommand.findMany({ where: { kind: "start", status: { in: ["sending", "sent"] } } });
     let started: { jobName: string; fileId: number | null } | null = null;
     for (const command of open) {
-      const done =
-        command.kind === "stop"
-          ? !isActive(snapshot.state) && snapshot.state !== "unknown"
-          : isActive(snapshot.state) && cleanText(command.jobName, 255) === snapshot.job.name;
-      if (!done) continue;
+      if (cleanText(command.jobName, 255) !== snapshot.job.name) continue;
       await tx.printCommand.update({ where: { id: command.id }, data: { status: "confirmed" } });
-      if (command.kind === "start") started = command;
+      started = command;
     }
     return started;
+  }
+
+  /**
+   * 停止は、対象の印刷が途中で止まったら完了、最後まで終わったら失敗。プリンターの応答が無かった指示
+   * （unknown）も同じように確かめる。claimed は、まだ送っていないかもしれないので触らない。
+   */
+  async function settleStop(tx: Prisma.TransactionClient, ended: PrinterRecord["ended"]) {
+    if (!ended) return;
+    await tx.printCommand.updateMany({
+      where: { kind: "stop", printKey: ended.printKey, status: { in: ["sent", "unknown"] } },
+      data:
+        ended.state === "failed"
+          ? { status: "confirmed", message: null }
+          : { status: "failed", message: "止まる前に、印刷が最後まで終わりました" },
+    });
   }
 
   return {
@@ -88,7 +96,8 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
           );
         }
         if (!post.report || !record.snapshot) return { events, filament: outcome };
-        const started = await settleCommands(tx, record.snapshot);
+        const started = await settleStart(tx, record.snapshot);
+        await settleStop(tx, record.ended);
 
         const open = await tx.print.findFirst({ where: { status: "printing" }, orderBy: { id: "desc" } });
         const plan: PrintPlan = planPrint(open, before, record.snapshot);

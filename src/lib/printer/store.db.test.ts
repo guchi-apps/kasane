@@ -411,3 +411,38 @@ test("止まった状態が停止の報告より先に届いても、次の受�
   await send("FAILED", 10, { seconds: 60 });
   assert.equal((await commands.latest("stop", later(0)))?.phase, "done");
 });
+
+for (const report of ["sent", "unknown"] as const) {
+  for (const reportFirst of [true, false]) {
+    const order = reportFirst ? "報告が先" : "終わりが先";
+    for (const [end, phase] of [["FAILED", "done"], ["FINISH", "failed"]] as const) {
+      test(`停止の結果は印刷の終わり方で決める（${report}・${order}・${end}）`, options, async () => {
+        const { commands } = await idle();
+        await send("RUNNING", 50);
+        const stop = await commands.createStop(later(0));
+        await commands.claim(later(1));
+        if (reportFirst) await commands.result(stop.id, report, null, later(2));
+        // 終わった印刷の番号は届かない
+        await send(end, 50, { printKey: "" });
+        if (!reportFirst) await commands.result(stop.id, report, null, later(2));
+        await send(end, 50, { printKey: "", seconds: 60 });
+        assert.equal((await commands.latest("stop", later(0)))?.phase, phase);
+      });
+    }
+  }
+}
+
+test("終わり方が分からない停止は要確認のままで、次の印刷の終わりを結果にしない", options, async () => {
+  const { commands } = await idle();
+  const [first, second] = ["1".repeat(32), "2".repeat(32)];
+  await send("RUNNING", 50, { printKey: first });
+  const stop = await commands.createStop(later(0));
+  await commands.claim(later(1));
+  await commands.result(stop.id, "sent", null, later(2));
+  // 受信が途切れたあいだに終わった
+  await send("FAILED", 50, { printKey: "", seconds: 600 });
+  assert.equal((await commands.latest("stop", later(0)))?.phase, "needs_check");
+  await send("RUNNING", 1, { printKey: second });
+  await send("FAILED", 5, { printKey: "" });
+  assert.equal((await commands.latest("stop", later(0)))?.phase, "needs_check");
+});
