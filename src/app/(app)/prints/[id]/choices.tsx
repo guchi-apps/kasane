@@ -5,12 +5,14 @@ export function Choices({
   options,
   value,
   onChange,
+  required = true,
 }: {
   name: string;
   label: string;
   options: string[][];
   value: string;
   onChange: (value: string) => void;
+  required?: boolean;
 }) {
   return (
     <fieldset>
@@ -27,7 +29,7 @@ export function Choices({
               value={key}
               checked={value === key}
               onChange={() => onChange(key)}
-              required
+              required={required}
               className="sr-only"
             />
             {text}

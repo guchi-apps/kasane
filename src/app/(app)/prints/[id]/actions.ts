@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { parseFit, parseResult, ResultError, SKIPPED } from "@/lib/results/results";
+import { parseFit, parsePrintDate, parseResult, ResultError, SKIPPED } from "@/lib/results/results";
 
 export type ActionState = { error: string | null; done: number };
 
@@ -56,4 +57,28 @@ export async function deletePhoto(photoId: number, previous: ActionState) {
   return run(previous, async () => {
     await prisma.printPhoto.deleteMany({ where: { id: photoId } });
   });
+}
+
+// 日付の変更と削除は、手で登録した記録だけ。プリンターの記録は差し引きと結び付いている
+export async function updatePrintDate(printId: number, previous: ActionState, form: FormData) {
+  return run(previous, async () => {
+    const date = parsePrintDate(form.get("date"), new Date());
+    return prisma.print.updateMany({ where: { id: printId, manual: true }, data: { startedAt: date, endedAt: date } });
+  });
+}
+
+export async function deleteManualPrint(printId: number, previous: ActionState) {
+  let next = "/";
+  const state = await run(previous, async () => {
+    const print = await prisma.print.findFirst({
+      where: { id: printId, manual: true },
+      select: { file: { select: { workId: true } } },
+    });
+    if (!print) return { count: 0 };
+    if (print.file) next = `/works/${print.file.workId}`;
+    return prisma.print.deleteMany({ where: { id: printId, manual: true } });
+  });
+  // redirect() は例外で抜けるので、run() の外で呼ぶ
+  if (!state.error) redirect(next);
+  return state;
 }

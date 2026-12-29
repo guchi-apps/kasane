@@ -7,7 +7,17 @@ import { Choices } from "./choices";
 
 const INITIAL: ActionState = { error: null, done: 0 };
 
-export function ResultForm({ printId, outcome, memo }: { printId: number; outcome: string | null; memo: string }) {
+export function ResultForm({
+  printId,
+  outcome,
+  memo,
+  manual,
+}: {
+  printId: number;
+  outcome: string | null;
+  memo: string;
+  manual: boolean;
+}) {
   const [state, action, pending] = useActionState(saveResult.bind(null, printId), INITIAL);
   const [skipState, skip, skipping] = useActionState(skipResult.bind(null, printId), INITIAL);
   const [choice, setChoice] = useState<string>(isOutcome(outcome) ? outcome : "");
@@ -55,7 +65,7 @@ export function ResultForm({ printId, outcome, memo }: { printId: number; outcom
         {state.done > 0 && !state.error && !pending && !edited && "保存しました"}
       </p>
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
-      {outcome === null && (
+      {outcome === null && !manual && (
         <form action={skip} className="text-center">
           <button type="submit" disabled={skipping} className="py-2 text-xs text-slate-600 underline disabled:opacity-50">
             記録しない（未記入の一覧から外す）

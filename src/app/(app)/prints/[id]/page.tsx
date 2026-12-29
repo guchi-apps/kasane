@@ -9,6 +9,8 @@ import { Fits } from "./fits";
 import { Photos } from "./photos";
 import { ResultForm } from "./result-form";
 import { LinkPending } from "../../link-pending";
+import { formatDay } from "../../printer/format";
+import { ManualPrint } from "./manual-print";
 
 export const metadata: Metadata = { title: "印刷の記録 | sekiso" };
 
@@ -36,8 +38,12 @@ export default async function PrintPage({ params }: PageProps<"/prints/[id]">) {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/" className="text-slate-600 hover:underline">
-          ‹ ホーム
+        {/* 手で登録した記録はホームに出ないので、作品へ戻す */}
+        <Link
+          href={print.manual && print.file ? `/works/${print.file.workId}` : "/"}
+          className="text-slate-600 hover:underline"
+        >
+          ‹ {print.manual && print.file ? print.file.work.name : "ホーム"}
           <LinkPending />
         </Link>
       </p>
@@ -55,7 +61,10 @@ export default async function PrintPage({ params }: PageProps<"/prints/[id]">) {
               </p>
             )}
           </div>
-          <ResultForm printId={id} outcome={print.outcome} memo={print.resultMemo ?? ""} />
+          <ResultForm printId={id} outcome={print.outcome} memo={print.resultMemo ?? ""} manual={print.manual} />
+          {print.manual && (
+            <ManualPrint printId={id} date={formatDay(print.startedAt)} today={formatDay(new Date())} />
+          )}
         </div>
         <div className="min-w-0 space-y-4">
           <Photos printId={id} photoIds={print.photos.map((photo) => photo.id)} />

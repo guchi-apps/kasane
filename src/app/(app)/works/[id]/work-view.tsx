@@ -4,6 +4,8 @@ import { useActionState, useState } from "react";
 import { ModelViewer } from "@/components/model-viewer";
 import { NO_CATEGORY, VIEWABLE_TYPES, type WorkFields } from "@/lib/works/catalog";
 import { mergeWork, updateWork, type ActionState } from "./actions";
+import { PhotoGallery, type WorkPhoto } from "./photo-gallery";
+import { RegisterPrint } from "./register-print";
 
 export type FileRow = {
   id: number;
@@ -195,6 +197,9 @@ export function WorkView({
   thumbnailUrl,
   categories,
   others,
+  photos,
+  lastPrinted,
+  today,
 }: {
   workId: number;
   work: WorkFields;
@@ -204,9 +209,13 @@ export function WorkView({
   thumbnailUrl: string | null;
   categories: string[];
   others: { id: number; label: string }[];
+  photos: WorkPhoto[];
+  /** 最後に刷り終えた日（`YYYY-MM-DD`）。記録が無ければ null */
+  lastPrinted: string | null;
+  today: string;
 }) {
   const [selectedId, setSelectedId] = useState(initialFileId);
-  const [panel, setPanel] = useState<"edit" | "merge" | null>(null);
+  const [panel, setPanel] = useState<"edit" | "merge" | "print" | null>(null);
   // 統合などで選んでいたファイルが無くなった場合は、最初の候補に戻す
   const selected = files.find((file) => file.id === selectedId) ?? files.find((file) => file.id === initialFileId);
   const close = () => setPanel(null);
@@ -215,10 +224,11 @@ export function WorkView({
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="min-w-0 text-xl font-bold break-words">{work.name}</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className={work.printed ? "text-sm font-bold text-teal-700" : "text-sm text-slate-600"}>
             {work.printed ? "✓ 印刷済み" : "未印刷"}
           </span>
+          {lastPrinted && <span className="text-xs text-slate-600">最後の印刷 {lastPrinted}</span>}
           <button type="button" className={BUTTON} onClick={() => setPanel(panel === "edit" ? null : "edit")}>
             編集
           </button>
@@ -229,28 +239,40 @@ export function WorkView({
       </div>
 
       <div className="mt-3 grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="-mx-4 h-[22rem] md:mx-0 md:h-[32rem] md:overflow-hidden md:rounded-xl">
-          {selected ? (
-            <ModelViewer
-              key={selected.id}
-              url={`/api/files/${selected.id}`}
-              type={selected.type}
-              size={selected.size}
-              thumbnailUrl={selected.id === initialFileId ? thumbnailUrl : null}
-            />
-          ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#252b33] p-4 text-center text-sm text-slate-200">
-              <p>3Dで表示できるファイルがありません</p>
-              <p className="text-slate-400">STLと3MF以外は、ダウンロードして対応するソフトで開いてください</p>
-            </div>
-          )}
+        <div className="min-w-0 space-y-3">
+          <div className="-mx-4 h-[22rem] md:mx-0 md:h-[32rem] md:overflow-hidden md:rounded-xl">
+            {selected ? (
+              <ModelViewer
+                key={selected.id}
+                url={`/api/files/${selected.id}`}
+                type={selected.type}
+                size={selected.size}
+                thumbnailUrl={selected.id === initialFileId ? thumbnailUrl : null}
+              />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#252b33] p-4 text-center text-sm text-slate-200">
+                <p>3Dで表示できるファイルがありません</p>
+                <p className="text-slate-400">STLと3MF以外は、ダウンロードして対応するソフトで開いてください</p>
+              </div>
+            )}
+          </div>
+          <PhotoGallery photos={photos} onRegister={() => setPanel("print")} />
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {panel === "edit" ? (
             <EditForm workId={workId} work={work} categories={categories} close={close} />
           ) : (
             <>
+              {panel === "print" && (
+                <RegisterPrint
+                  workId={workId}
+                  files={files}
+                  initialFileId={selected?.id ?? null}
+                  today={today}
+                  close={close}
+                />
+              )}
               {panel === "merge" && <MergeForm workId={workId} name={work.name} others={others} close={close} />}
               <Info work={work} />
             </>

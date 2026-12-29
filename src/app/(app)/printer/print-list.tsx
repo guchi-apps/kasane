@@ -2,7 +2,7 @@ import type { Print } from "@prisma/client";
 import { formatGrams } from "@/lib/filament/format";
 import { OutcomeTag } from "../prints/outcome-tag";
 import { FilePicker, type FileGroup } from "./file-picker";
-import { formatDateTime } from "./format";
+import { formatDateTime, formatDay } from "./format";
 import { IntentLink } from "../link-pending";
 
 export const STATUS = {
@@ -99,6 +99,7 @@ function amount(print: Print, usageKeys: Set<string>) {
 }
 
 function detail(print: Print, now: Date): string {
+  if (print.manual) return `${formatDay(print.startedAt)}・手で登録`;
   const start = formatDateTime(print.startedAt, now);
   if (print.status === "printing") return `${start} 開始`;
   if (print.status === "unknown") return `${start} 開始・終わりを確認できませんでした（使用量は引いていません）`;
