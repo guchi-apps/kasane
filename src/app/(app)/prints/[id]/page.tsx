@@ -63,7 +63,7 @@ export default async function PrintPage({ params }: PageProps<"/prints/[id]">) {
           </div>
           <ResultForm printId={id} outcome={print.outcome} memo={print.resultMemo ?? ""} manual={print.manual} />
           {print.manual && (
-            <ManualPrint printId={id} date={formatDay(print.startedAt)} today={formatDay(new Date())} />
+            <ManualPrint printId={id} date={print.undated ? "" : formatDay(print.startedAt)} today={formatDay(new Date())} />
           )}
         </div>
         <div className="min-w-0 space-y-4">

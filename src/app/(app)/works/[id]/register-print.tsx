@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { MAX_PHOTOS_PER_PRINT, OUTCOMES } from "@/lib/results/results";
 import { Choices } from "../../prints/[id]/choices";
 import { shrinkPhoto } from "../../prints/[id]/shrink-photo";
+import { PrintDateInput } from "../../prints/print-date-input";
 import { uploadPhotos } from "../../prints/upload-photos";
 import { registerPrint } from "./actions";
 
@@ -101,10 +102,7 @@ export function RegisterPrint({
       className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm"
     >
       <h2 className="font-bold">印刷を登録</h2>
-      <label className="block">
-        印刷日
-        <input type="date" required min="2000-01-01" max={today} value={date} onChange={(event) => setDate(event.target.value)} className={INPUT} />
-      </label>
+      <PrintDateInput value={date} onChange={setDate} today={today} />
       <label className="block">
         印刷したファイル
         <select required value={fileId} onChange={(event) => setFileId(event.target.value)} className={INPUT}>

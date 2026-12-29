@@ -1,6 +1,6 @@
 import type { Print, PrintFit } from "@prisma/client";
 import { formatGrams } from "@/lib/filament/format";
-import { formatMm } from "@/lib/results/results";
+import { formatMm, UNDATED_LABEL } from "@/lib/results/results";
 import { VerdictTag } from "../../fits/verdict-tag";
 import { formatDay } from "../../printer/format";
 import { STATUS } from "../../printer/print-list";
@@ -49,7 +49,7 @@ export function PrintHistory({ prints, usageKeys }: { prints: HistoryPrint[]; us
                       <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${tone}`}>{status}</span>
                     )}
                     <OutcomeTag outcome={print.outcome} />
-                    <span className="text-xs text-slate-600">{formatDay(print.endedAt ?? print.startedAt)}</span>
+                    <span className="text-xs text-slate-600">{print.undated ? UNDATED_LABEL : formatDay(print.endedAt ?? print.startedAt)}</span>
                     {print.manual && (
                       <span className="rounded-full bg-slate-200 px-3 py-0.5 text-xs font-bold text-slate-700">手で登録</span>
                     )}

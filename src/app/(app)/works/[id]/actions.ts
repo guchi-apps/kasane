@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { parseWorkFields, WorkError } from "@/lib/works/catalog";
 import { mergeWorks } from "@/lib/works/merge";
-import { isOutcome, parsePrintDate, ResultError } from "@/lib/results/results";
+import { isOutcome, parsePrintDate, printDateColumns, ResultError } from "@/lib/results/results";
 
 export type ActionState = { error: string | null; done: number };
 
@@ -58,7 +58,8 @@ export async function registerPrint(workId: number, form: FormData): Promise<{ e
     if (current.status !== "authenticated") {
       return { error: "ログイン状態を確認できません。画面を読み込み直してください" };
     }
-    const date = parsePrintDate(form.get("date"), new Date());
+    const now = new Date();
+    const date = parsePrintDate(form.get("date"), now);
     const outcome = form.get("outcome");
     const memo = String(form.get("memo") ?? "").trim();
     if (memo.length > 5000) return { error: "メモは5000文字までです" };
@@ -73,8 +74,7 @@ export async function registerPrint(workId: number, form: FormData): Promise<{ e
         data: {
           jobName: file.work.name,
           status: "finished",
-          startedAt: date,
-          endedAt: date,
+          ...printDateColumns(date, now),
           fileId,
           manual: true,
           outcome: isOutcome(outcome) ? outcome : null,
