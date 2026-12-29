@@ -6,9 +6,14 @@ import { drawingOf, keyOf, requestDrawing, subscribe, type DrawJob } from "./ren
 export function WorkThumbnail({
   thumbnail,
   draw,
+  className,
+  compact = false,
 }: {
   thumbnail: string | null;
   draw: (DrawJob & { redraw: boolean }) | null;
+  className: string;
+  /** 小さい枠では、文字を出さず回る印だけにする */
+  compact?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   // 読み込めなかった画像のURL。URLが変わったら、もう一度読み込む
@@ -48,7 +53,7 @@ export function WorkThumbnail({
   return (
     <div
       ref={box}
-      className="relative aspect-square bg-[#252b33] bg-[linear-gradient(#3a424d_1px,transparent_1px),linear-gradient(90deg,#3a424d_1px,transparent_1px)] bg-[size:20%_20%]"
+      className={`relative bg-[#252b33] bg-[linear-gradient(#3a424d_1px,transparent_1px),linear-gradient(90deg,#3a424d_1px,transparent_1px)] bg-[size:20%_20%] ${className}`}
     >
       {src && (
         // 認証の要る画像なので、next/image の最適化は通さない。読めない場合は下の方眼だけになる
@@ -67,9 +72,13 @@ export function WorkThumbnail({
         />
       )}
       {drawing?.state === "drawing" && (
-        <span className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-slate-900/85 px-2.5 py-1 text-[11px] whitespace-nowrap text-slate-200">
+        <span
+          className={`absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-slate-900/85 text-[11px] whitespace-nowrap text-slate-200 ${
+            compact ? "bottom-1 p-1" : "bottom-2 px-2.5 py-1"
+          }`}
+        >
           <span aria-hidden className="size-2.5 animate-spin rounded-full border-2 border-slate-500 border-t-amber-500" />
-          描いています
+          <span className={compact ? "sr-only" : undefined}>描いています</span>
         </span>
       )}
     </div>

@@ -9,6 +9,7 @@ import {
   renderedKeyOf,
   sourceKeyOf,
   filterWorks,
+  summarizeFiles,
   mergeFields,
   parseWorkFields,
   pickThumbnailSource,
@@ -120,4 +121,17 @@ test("一覧は、古い画像が返る場合だけ描き直す", () => {
   assert.equal(needsRedraw(threeMf, drawn, renderedKeyOf(threeMf, { id: 3, md5: "a" })), true);
   // 3MF自体が変わった直後は、サーバーが中の画像を取り出す
   assert.equal(needsRedraw(threeMf, drawn, "2:old"), false);
+});
+
+test("リストの値は、全ファイルの印刷をまとめ、現存するファイルの更新日を使う", () => {
+  const day = (value: string) => new Date(`2026-${value}T12:00:00+09:00`);
+  const files = [
+    { present: true, modifiedAt: day("03-01"), prints: [{ startedAt: day("04-01"), endedAt: null, undated: false }] },
+    { present: false, modifiedAt: day("09-01"), prints: [
+      { startedAt: day("05-01"), endedAt: day("05-02"), undated: false },
+      { startedAt: day("12-01"), endedAt: day("12-01"), undated: true },
+    ] },
+  ];
+  assert.deepEqual(summarizeFiles(files), { lastPrintedAt: day("05-02"), printCount: 3, updatedAt: day("03-01") });
+  assert.deepEqual(summarizeFiles([]), { lastPrintedAt: null, printCount: 0, updatedAt: null });
 });
