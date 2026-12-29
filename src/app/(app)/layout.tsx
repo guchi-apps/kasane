@@ -28,6 +28,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             sekiso
           </Link>
           <div className="flex">
+            <Link href="/fits" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
+              はめ合い
+            </Link>
             <Link href="/filament" className="px-2 py-3 text-sm text-slate-200 hover:text-white">
               フィラメント
             </Link>

@@ -282,11 +282,18 @@ export type TransitionEvent = "finished" | "failed" | "paused" | "error";
 
 function errorCodes(snapshot: Snapshot): Set<string> {
   const codes = new Set<string>();
-  if (snapshot.errors.printError) codes.add(`print:${snapshot.errors.printError.code}`);
+  if (snapshot.errors.printError) codes.add(snapshot.errors.printError.code);
   for (const entry of snapshot.errors.hms) {
     if (entry.severity === "fatal" || entry.severity === "serious") codes.add(entry.code);
   }
   return codes;
+}
+
+/** 前回には無かったエラーのコード。前回が無いときは比べられないので空 */
+export function detectNewErrors(previous: Snapshot | null, current: Snapshot): string[] {
+  if (!previous) return [];
+  const known = errorCodes(previous);
+  return [...errorCodes(current)].filter((code) => !known.has(code));
 }
 
 /** 前回が無いときは何も出さない（完了済みのジョブを「いま完了した」と扱わない） */
@@ -298,8 +305,7 @@ export function detectEvents(previous: Snapshot | null, current: Snapshot): Tran
     else if (current.state === "failed" && isActive(previous.state)) events.push("failed");
     else if (current.state === "paused" && isActive(previous.state)) events.push("paused");
   }
-  const known = errorCodes(previous);
-  if ([...errorCodes(current)].some((code) => !known.has(code))) events.push("error");
+  if (detectNewErrors(previous, current).length > 0) events.push("error");
   return events;
 }
 
@@ -366,6 +372,7 @@ export function applyPost(previous: PrinterRecord | null, post: PrinterPost, now
     record,
     before,
     events: before && snapshot ? detectEvents(before, snapshot) : [],
+    newErrors: snapshot ? detectNewErrors(before, snapshot) : [],
     usage: before && snapshot ? detectUsage(before, snapshot) : null,
   };
 }

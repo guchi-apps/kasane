@@ -112,6 +112,20 @@ try {
     const data = { ...print, fileId: print.id === 3 ? linked.id : null };
     await prisma.print.upsert({ where: { id: print.id }, create: data, update: data });
   }
+  // 出来・はめ合いを記録済みの例（架空）。2件目と3件目は未記入のまま残す
+  await prisma.print.update({
+    where: { id: 1 },
+    data: { outcome: "flawed", resultMemo: "底面が少し反った。次はブリムを付ける" },
+  });
+  await prisma.printFit.deleteMany({ where: { printId: 1 } });
+  await prisma.printFit.createMany({
+    data: [
+      { partner: "φ8 マグネット", designMm: 8.1, clearanceMm: 0.05, verdict: "no_fit" },
+      { partner: "φ8 マグネット", designMm: 8.2, clearanceMm: 0.1, verdict: "tight" },
+      { partner: "φ8 マグネット", designMm: 8.3, clearanceMm: 0.15, verdict: "just" },
+      { partner: "M3 ネジ", designMm: 3.7, clearanceMm: 0.35, verdict: "loose" },
+    ].map((fit) => ({ ...fit, printId: 1 })),
+  });
   const snapshot = {
     state: "printing",
     rawState: "RUNNING",

@@ -166,7 +166,75 @@ model Print {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  /// 出来（success / flawed / failed / skipped）。null は未記入、skipped は「記録しない」
+  outcome    String?      @db.VarChar(16)
+  resultMemo String?      @db.Text
+  photos     PrintPhoto[]
+  fits       PrintFit[]
+
   @@index([status])
   @@index([fileId])
   @@map("prints")
+}
+
+/// 印刷した物の写真。縮小して、位置情報などの付加情報を除いたJPEGだけを入れる（src/lib/results/jpeg.ts）。
+model PrintPhoto {
+  id        Int      @id @default(autoincrement())
+  printId   Int
+  print     Print    @relation(fields: [printId], references: [id], onDelete: Cascade)
+  data      Bytes    @db.MediumBlob
+  /// data のバイト数。合計の上限を、画像を読まずに確かめる
+  size      Int
+  createdAt DateTime @default(now())
+
+  @@index([printId])
+  @@map("print_photos")
+}
+
+/// はめ合いの結果。1回の印刷に複数残せる。
+model PrintFit {
+  id          Int      @id @default(autoincrement())
+  printId     Int
+  print       Print    @relation(fields: [printId], references: [id], onDelete: Cascade)
+  /// 相手（マグネット・ネジなど）。同じ文字列を同じ相手とみなす
+  partner     String   @db.VarChar(60)
+  designMm    Float
+  /// 片側の隙間
+  clearanceMm Float
+  /// no_fit / tight / just / loose
+  verdict     String   @db.VarChar(16)
+  createdAt   DateTime @default(now())
+
+  @@index([printId])
+  @@map("print_fits")
+}
+
+/// 印刷の通知。key の一意制約で、同じ印刷の同じ知らせを1回にする（src/lib/push/notices.ts）。
+model PrintNotice {
+  id        Int       @id @default(autoincrement())
+  key       String    @unique @db.VarChar(255)
+  title     String    @db.VarChar(100)
+  body      String    @db.VarChar(500)
+  /// 押したときに開くアプリ内のパス
+  path      String    @db.VarChar(100)
+  createdAt DateTime  @default(now())
+  /// 送り始めた時刻。null は未送信
+  claimedAt DateTime?
+
+  @@index([claimedAt])
+  @@map("print_notices")
+}
+
+/// 通知を受け取る端末（Web Pushの購読）。
+model PushSubscription {
+  id           Int      @id @default(autoincrement())
+  /// endpoint のSHA-256。endpoint は長さが決まっていないので、これで引く
+  endpointHash String   @unique @db.Char(64)
+  endpoint     String   @db.Text
+  p256dh       String   @db.VarChar(100)
+  auth         String   @db.VarChar(50)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("push_subscriptions")
 }

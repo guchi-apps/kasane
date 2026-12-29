@@ -7,6 +7,8 @@ import { after, beforeEach, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { addSpool } from "../filament/ops.ts";
 import { createFilamentStore } from "../filament/store.ts";
+import { createPushService, type PushMessage } from "../push/notices.ts";
+import type { PushResult } from "../push/send.ts";
 import { createPrinterStore } from "./store.ts";
 
 const url = process.env.PRINTER_TEST_DATABASE_URL;
@@ -20,6 +22,8 @@ const printer = prisma && filament && createPrinterStore(prisma, filament);
 
 beforeEach(async () => {
   if (!prisma) return;
+  await prisma.printNotice.deleteMany();
+  await prisma.pushSubscription.deleteMany();
   await prisma.print.deleteMany();
   await prisma.workFile.deleteMany();
   await prisma.work.deleteMany();
@@ -30,12 +34,12 @@ after(() => prisma?.$disconnect());
 
 let clock = Date.parse("2026-09-21T12:00:00+09:00");
 
-function send(state: string, percent: number, { jobKey = "benchy@1" as string | null, seconds = 30 } = {}) {
+function send(state: string, percent: number, { jobKey = "benchy@1" as string | null, seconds = 30, error = 0 } = {}) {
   clock += seconds * 1000;
   return printer!.ingest(
     {
       connected: true,
-      report: { gcode_state: state, mc_percent: percent, subtask_name: "benchy" },
+      report: { gcode_state: state, mc_percent: percent, subtask_name: "benchy", print_error: error },
       jobFilament: jobKey && { job_key: jobKey, name: "benchy", filaments: [{ id: 1, used_g: 50 }] },
     },
     new Date(clock),
@@ -141,4 +145,83 @@ test("同じ名前のファイルが2件あれば空のまま", options, async (
   await send("RUNNING", 10);
   const [print] = await printer!.recentPrints();
   assert.equal(print.fileId, null);
+
+/** 端末を1台登録し、送った内容を集める */
+async function device(reply: () => PushResult = () => "sent") {
+  const sent: PushMessage[] = [];
+  const service = createPushService(prisma!, async (_target, payload) => {
+    sent.push(JSON.parse(payload));
+    return reply();
+  });
+  await service.subscribe({ endpoint: "https://push.example.com/1", p256dh: "p", auth: "a" });
+  return { sent, service, deliver: () => service.deliver(new Date(clock)) };
+}
+
+test("同じ印刷の完了の通知は1回だけ", options, async () => {
+  const { sent, deliver } = await device();
+  await send("RUNNING", 50);
+  await deliver();
+  assert.deepEqual(sent, []);
+  await send("FINISH", 100);
+  // 続けて受信しても、同時に送ろうとしても、造形が届き直しても増えない
+  await Promise.all([deliver(), deliver()]);
+  await send("FINISH", 100);
+  await send("RUNNING", 50);
+  await send("FINISH", 100);
+  await deliver();
+  const first = await prisma!.print.findFirstOrThrow({ orderBy: { id: "asc" } });
+  assert.deepEqual(sent.map(({ title, body, path }) => [title, body, path]), [
+    ["印刷が終わりました", "benchy", `/prints/${first.id}`],
+  ]);
+  // 刷り直しは別の印刷
+  await send("RUNNING", 10, { jobKey: "benchy@2" });
+  await send("FINISH", 100, { jobKey: "benchy@2" });
+  await deliver();
+  assert.equal(sent.length, 2);
+});
+
+test("エラーは同じ印刷の同じコードで1回、停止と同時なら停止の1通にまとめる", options, async () => {
+  const { sent, deliver } = await device();
+  const [a, b] = [0x03004001, 0x05008002];
+  await send("RUNNING", 10);
+  for (const error of [a, a, 0, a, b]) await send("PAUSE", 20, { error });
+  await deliver();
+  assert.deepEqual(sent.map((message) => message.body), ["benchy・0300_4001", "benchy・0500_8002"]);
+  await send("RUNNING", 30);
+  await send("FAILED", 42, { error: 0x07001000 });
+  await deliver();
+  assert.deepEqual(sent.slice(2).map(({ title, body }) => [title, body]), [
+    ["印刷が停止しました（42%）", "benchy・0700_1000"],
+  ]);
+});
+
+test("収集が止まっていた間に終わった印刷と、古い未送信は知らせない", options, async () => {
+  const { sent, deliver } = await device();
+  await send("RUNNING", 50);
+  await send("FINISH", 100, { seconds: 600 });
+  await deliver();
+  await send("RUNNING", 10, { jobKey: "benchy@2" });
+  await send("FINISH", 100, { jobKey: "benchy@2" });
+  clock += 2 * 3_600_000;
+  await deliver();
+  assert.deepEqual(sent, []);
+});
+
+test("断られたら送り直し、届いたか分からなければ送り直さず、失効した端末は消す", options, async () => {
+  let reply: PushResult = "failed";
+  const { sent, deliver } = await device(() => reply);
+  const finish = async (jobKey: string) => {
+    await send("RUNNING", 10, { jobKey });
+    await send("FINISH", 100, { jobKey });
+  };
+  await finish("benchy@1");
+  await deliver();
+  reply = "unknown";
+  await deliver();
+  await deliver();
+  assert.equal(sent.length, 2);
+  reply = "gone";
+  await finish("benchy@2");
+  await deliver();
+  assert.equal(await prisma!.pushSubscription.count(), 0);
 });
