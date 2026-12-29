@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="sekiso">
+  <!-- 積み重なる層。PNGは rx を外した形（角丸・透過なし）から書き出す。README の「アイコン」 -->
+  <rect width="1024" height="1024" rx="192" fill="#0f172a"/>
+  <path d="M212 618L512 768V854L212 704Z" fill="#475569"/>
+  <path d="M812 618L512 768V854L812 704Z" fill="#334155"/>
+  <path d="M512 468L812 618L512 768L212 618Z" fill="#94a3b8"/>
+  <path d="M212 498L512 648V734L212 584Z" fill="#94a3b8"/>
+  <path d="M812 498L512 648V734L812 584Z" fill="#64748b"/>
+  <path d="M512 348L812 498L512 648L212 498Z" fill="#e2e8f0"/>
+  <path d="M212 338L512 488V574L212 424Z" fill="#f97316"/>
+  <path d="M812 338L512 488V574L812 424Z" fill="#c2410c"/>
+  <path d="M512 188L812 338L512 488L212 338Z" fill="#fdba74"/>
+</svg>

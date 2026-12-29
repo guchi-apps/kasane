@@ -9,6 +9,19 @@
 このリポジトリは issue-deck の「新規アプリを立ち上げる」が作成し、CI・デプロイ・
 マルチエージェント運用の雛形をコミットした状態で始まっています。
 
+## アイコン
+
+元は `public/sekiso-icon.svg`。PNG（192・512・180と、iOSの1024）は角丸を外して書き出し、アルファを落とす。
+
+```bash
+sed 's/ rx="192"//' public/sekiso-icon.svg > /tmp/square.svg
+rsvg-convert -w 512 -h 512 /tmp/square.svg | convert png:- -alpha remove -alpha off -strip PNG24:public/sekiso-icon-512.png
+```
+
+## iOSアプリ
+
+`ios/` にWeb版を開くだけのアプリがある（[ios/README.md](ios/README.md)）。
+
 ## 開発
 
 ```bash
@@ -90,6 +103,16 @@ collector/.venv/bin/python collector/bambu_collector.py --dry-run --once 30 -v
 cp collector/sekiso-printer.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now sekiso-printer.service
 journalctl --user -u sekiso-printer.service -f
+```
+
+導入済みの環境を新しい版へ更新するときは、公開（`main` へのマージ）のあとに次を行う。
+
+```bash
+cd ~/apps/sekiso && git pull --ff-only   # 公開した内容が入るブランチで
+collector/.venv/bin/pip install -r collector/requirements.txt
+# printer.env.example に増えた項目があれば ~/.config/sekiso/printer.env へ足す
+systemctl --user restart sekiso-printer.service
+journalctl --user -u sekiso-printer.service -n 30
 ```
 
 テストは `python3 -m unittest discover -s collector`（`paho-mqtt` が無くても動く）。

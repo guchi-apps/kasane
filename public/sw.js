@@ -15,7 +15,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(message.title || "sekiso", {
       body: message.body || "",
-      icon: "/icon-192.png",
+      icon: "/sekiso-icon-192.png",
       lang: "ja",
       tag: message.tag,
       data: { path: message.path || "/" },

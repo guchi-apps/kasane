@@ -1,0 +1,44 @@
+# Xcodeプロジェクトの元。変えたら `ios/scripts/remote-build-check.sh --generate` で作り直して一緒にコミットする
+name: Sekiso
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: ja
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    # 署名するチームは、実機へ入れるときにXcodeで選ぶ
+    DEVELOPMENT_TEAM: ""
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Sekiso:
+    type: application
+    platform: iOS
+    sources: [Sekiso]
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gucchii.sekiso
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Sekiso/Info.plist
+      properties:
+        CFBundleDisplayName: sekiso
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: HeaderBand
+        # ヘッダーが濃い色なので、ステータスバーの文字は白
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # 写真の欄で「写真を撮る」を選ぶと要る。無いとアプリが落ちる
+        NSCameraUsageDescription: 印刷結果の写真を撮って記録するために使います

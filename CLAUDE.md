@@ -146,7 +146,13 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **通知**（`src/lib/push/`・`public/sw.js`）: 遷移と同じトランザクションで `print_notices` に足し、応答を返したあとに
   送る。**二重に届かないことを優先し、送る前に `claimedAt` を付ける。** 届いたか分からない失敗（時間切れ）は
   送り直さない。通知の種類を足すときは `key` を印刷ごとに一意にする
-- **アイコン**（`public/icon*`・`apple-icon.png`）は暫定。SVGから `rsvg-convert` で書き出している
+- **アイコン**: 元は `public/sekiso-icon.svg`（積み重なる層）。PNGは角丸を外して書き出し、アルファを落とす
+  （READMEの「アイコン」）。差し替えるときはファイル名を変え、`layout.tsx`・`manifest.ts`・`proxy.ts`・`sw.js` も直す
+- **スマホの幅（640px未満）のメニュー**は下のタブ（`(app)/tab-bar.tsx`）で、ヘッダーのリンクは隠す。画面の下へ
+  固定する要素は、タブの高さぶん上げる
+- **iOSアプリ**（`ios/`・[ios/README.md](ios/README.md)）: Web版を開くだけの薄いアプリ。Swiftを変えたら
+  `ios/scripts/remote-build-check.sh` でビルドする。`target="_blank"`・ダウンロード・`confirm()`・写真の撮影は、
+  WKWebViewではアプリ側の実装が要る。Web側に新しい種類の操作（通知・別スキームなど）を足すときは確かめる
 
 ## 依存関係の追加
 
