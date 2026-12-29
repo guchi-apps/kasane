@@ -9,7 +9,14 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API_URL = "https://www.googleapis.com/drive/v3/files";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
 
-export class DriveError extends Error {}
+export class DriveError extends Error {
+  readonly status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export type DriveConfig = { email: string; privateKey: string; folderId: string };
 
@@ -34,7 +41,7 @@ async function request(url: string, init: RequestInit): Promise<Response> {
     const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) });
     if (response.ok) return response;
     if (attempt >= 3 || (response.status !== 429 && response.status < 500)) {
-      throw new DriveError(`Googleドライブの読み取りに失敗しました（HTTP ${response.status}）`);
+      throw new DriveError(`Googleドライブの読み取りに失敗しました（HTTP ${response.status}）`, response.status);
     }
     await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
   }
@@ -159,7 +166,7 @@ export function createDriveSource(config: DriveConfig): DriveSource {
       const file: DriveFile = await (
         await get(`${API_URL}/${encodeURIComponent(driveFileId)}?supportsAllDrives=true&fields=md5Checksum,size,trashed`)
       ).json();
-      if (file.trashed) throw new DriveError("Googleドライブでゴミ箱に移されています");
+      if (file.trashed) throw new DriveError("Googleドライブでゴミ箱に移されています", 410);
       return { md5: file.md5Checksum ?? null, size: Number(file.size ?? 0) };
     },
 

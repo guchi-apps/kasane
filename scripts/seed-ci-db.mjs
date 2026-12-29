@@ -94,7 +94,7 @@ try {
 
   // 仕分けの確認用（架空）。組立は未整理のまま残し、部品（seed-4）を消す予定にして注意を出す
   const sorted = [
-    { driveFileId: "seed-5", name: "サンプルの組立", path: "サンプルの組立.sldasm", type: "sldasm", present: true, keep: null },
+    { driveFileId: "seed-8", name: "サンプルの組立", path: "サンプルの組立.sldasm", type: "sldasm", present: true, keep: null },
     { driveFileId: "seed-6", name: "サンプルの古いフック", path: "サンプル/サンプルの古いフック.stl", type: "stl", present: false, keep: "discard" },
     { driveFileId: "seed-7", name: "サンプルの台", path: "サンプル/サンプルの台.stl", type: "stl", present: true, keep: "shelved" },
   ];
