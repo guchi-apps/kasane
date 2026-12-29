@@ -16,6 +16,7 @@ import {
 } from "@/lib/works/catalog";
 import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
+import { LinkPending } from "../../link-pending";
 
 export const metadata: Metadata = { title: "作品 | sekiso" };
 
@@ -81,6 +82,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
       <p className="mb-2 text-sm">
         <Link href="/" className="text-slate-600 hover:underline">
           ‹ 作品一覧
+          <LinkPending />
         </Link>
       </p>
       <WorkView

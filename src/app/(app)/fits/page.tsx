@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { formatMm, groupFits } from "@/lib/results/results";
 import { VerdictTag } from "./verdict-tag";
+import { IntentLink } from "../link-pending";
 
 export const metadata: Metadata = { title: "はめ合い | sekiso" };
 
@@ -42,7 +42,7 @@ export default async function FitsPage() {
             <ul className="mt-1 divide-y divide-slate-100">
               {fits.map((fit) => (
                 <li key={fit.id}>
-                  <Link href={`/prints/${fit.print.id}`} className="flex items-center gap-2 py-2 hover:bg-slate-50">
+                  <IntentLink href={`/prints/${fit.print.id}`} place="cover" className="relative flex items-center gap-2 py-2 hover:bg-slate-50">
                     <span className="w-24 shrink-0 tabular-nums">
                       <b className="text-sm">{formatMm(fit.clearanceMm)} mm</b>
                       <span className="block text-xs text-slate-600">設計 {formatMm(fit.designMm)}</span>
@@ -52,7 +52,7 @@ export default async function FitsPage() {
                       {fit.print.jobName}
                       {fit.print.spoolName && <span className="block">{fit.print.spoolName}</span>}
                     </span>
-                  </Link>
+                  </IntentLink>
                 </li>
               ))}
             </ul>

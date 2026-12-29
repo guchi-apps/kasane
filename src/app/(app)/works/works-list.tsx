@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type SyntheticEvent } from "react";
 import { filterWorks, NO_CATEGORY, type ListWork, type PrintFilter } from "@/lib/works/catalog";
+import { IntentLink } from "../link-pending";
 
 export type WorkCard = ListWork & { id: number; thumbnail: string | null };
 
@@ -101,7 +101,7 @@ export function WorksList({ works }: { works: WorkCard[] }) {
         <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {shown.map((work) => (
             <li key={work.id} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
-              <Link href={`/works/${work.id}`} className="block">
+              <IntentLink href={`/works/${work.id}`} place="cover" className="relative block">
                 <div className="relative aspect-square bg-[#252b33] bg-[linear-gradient(#3a424d_1px,transparent_1px),linear-gradient(90deg,#3a424d_1px,transparent_1px)] bg-[size:20%_20%]">
                   {work.thumbnail && (
                     // 認証の要る画像なので、next/image の最適化は通さない。読めない場合は下の方眼だけになる
@@ -127,7 +127,7 @@ export function WorksList({ works }: { works: WorkCard[] }) {
                     </span>
                   </p>
                 </div>
-              </Link>
+              </IntentLink>
             </li>
           ))}
         </ul>

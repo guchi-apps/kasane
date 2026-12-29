@@ -1,11 +1,11 @@
 import type { Print, PrintFit } from "@prisma/client";
-import Link from "next/link";
 import { formatGrams } from "@/lib/filament/format";
 import { formatMm } from "@/lib/results/results";
 import { VerdictTag } from "../../fits/verdict-tag";
 import { formatDateTime } from "../../printer/format";
 import { STATUS } from "../../printer/print-list";
 import { OutcomeTag } from "../../prints/outcome-tag";
+import { IntentLink } from "../../link-pending";
 
 type HistoryPrint = Print & {
   file: { path: string; version: string | null } | null;
@@ -32,7 +32,7 @@ export function PrintHistory({ prints, usageKeys, now }: { prints: HistoryPrint[
           const used = print.usedG !== null && print.usageKey !== null && usageKeys.has(print.usageKey);
           return (
             <li key={print.id}>
-              <Link href={`/prints/${print.id}`} className="flex items-start gap-3 py-3 hover:bg-slate-50">
+              <IntentLink href={`/prints/${print.id}`} place="cover" className="relative flex items-start gap-3 py-3 hover:bg-slate-50">
                 {print.photos[0] && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -76,7 +76,7 @@ export function PrintHistory({ prints, usageKeys, now }: { prints: HistoryPrint[
                 <span aria-hidden className="text-slate-400">
                   ›
                 </span>
-              </Link>
+              </IntentLink>
             </li>
           );
         })}

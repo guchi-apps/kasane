@@ -1,7 +1,7 @@
 import type { Print } from "@prisma/client";
-import Link from "next/link";
 import { formatDateTime } from "../printer/format";
 import { STATUS } from "../printer/print-list";
+import { IntentLink } from "../link-pending";
 
 /** 結果が未記入の印刷。`total` は一覧に出しきれないぶんも含めた件数 */
 export function Unrecorded({ prints, total, now }: { prints: Print[]; total: number; now: Date }) {
@@ -24,13 +24,14 @@ export function Unrecorded({ prints, total, now }: { prints: Print[]; total: num
                   {print.status === "stopped" && print.progress !== null && ` ${print.progress}%`}
                 </p>
               </div>
-              <Link
+              <IntentLink
                 href={`/prints/${print.id}`}
                 aria-label={`${print.jobName}の結果を記録する`}
-                className="flex h-11 shrink-0 items-center rounded-lg bg-slate-900 px-4 text-sm font-bold text-white"
+                place="cover"
+                className="relative flex h-11 shrink-0 items-center rounded-lg bg-slate-900 px-4 text-sm font-bold text-white"
               >
                 記録する
-              </Link>
+              </IntentLink>
             </li>
           );
         })}

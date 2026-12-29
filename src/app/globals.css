@@ -5,3 +5,15 @@ body {
     -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP",
     sans-serif;
 }
+
+/* すぐ切り替わる移動では、回る印を一瞬だけ光らせない */
+.link-pending {
+  visibility: hidden;
+  animation: link-pending 0s 100ms forwards;
+}
+
+@keyframes link-pending {
+  to {
+    visibility: visible;
+  }
+}
