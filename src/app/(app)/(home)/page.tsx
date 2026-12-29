@@ -6,7 +6,15 @@ import { formatDate } from "@/lib/filament/format";
 import { filamentStore } from "@/lib/filament/server";
 import { printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
-import { pickThumbnailSource, sortFiles, sourceKeyOf, summarizeFiles } from "@/lib/works/catalog";
+import {
+  MAX_LIST_DRAW_BYTES,
+  needsRedraw,
+  pickThumbnailSource,
+  pickViewFile,
+  sortFiles,
+  sourceKeyOf,
+  summarizeFiles,
+} from "@/lib/works/catalog";
 import { AutoRefresh } from "../printer/auto-refresh";
 import type { FileGroup } from "../printer/file-picker";
 import { formatDay } from "../printer/format";
@@ -21,7 +29,7 @@ function findWorks() {
   return prisma.work.findMany({
     include: {
       files: { include: { prints: { where: { status: "finished" }, select: { startedAt: true, endedAt: true, undated: true } } } },
-      thumbnail: { select: { updatedAt: true } },
+      thumbnail: { select: { updatedAt: true, sourceKey: true } },
     },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
@@ -50,8 +58,20 @@ function workCards(works: Works, now: Date): WorkCard[] {
     const source = pickThumbnailSource(work.files);
     const version = source && `${sourceKeyOf(source)}-${work.thumbnail?.updatedAt.getTime() ?? 0}`;
     const { id, name, category, purpose, memo, printed } = work;
+    const drawn = pickViewFile(work.files);
+    const draw =
+      source && drawn && Number(drawn.size) <= MAX_LIST_DRAW_BYTES
+        ? {
+            workId: id,
+            fileId: drawn.id,
+            type: drawn.type,
+            fileKey: sourceKeyOf(drawn),
+            redraw: needsRedraw(source, drawn, work.thumbnail?.sourceKey ?? null),
+          }
+        : null;
     const { lastPrintedAt, printCount, updatedAt } = summarizeFiles(work.files);
     return {
+      draw,
       id,
       name,
       category,

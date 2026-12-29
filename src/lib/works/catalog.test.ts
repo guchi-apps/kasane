@@ -5,6 +5,7 @@ import {
   acceptsRendered,
   isStoredFor,
   isThumbnailCurrent,
+  needsRedraw,
   renderedKeyOf,
   sourceKeyOf,
   filterWorks,
@@ -106,6 +107,20 @@ test("3MFの中の画像を部分取得で取り出せる", async () => {
   assert.ok((await listZipEntries(data.length, read)).includes("3D/3dmodel.model"));
   const image = await extract3mfImage(data.length, read);
   assert.equal(image?.subarray(1, 4).toString(), "PNG");
+});
+
+test("一覧は、古い画像が返る場合だけ描き直す", () => {
+  const stl = { id: 1, md5: "new", type: "stl" };
+  assert.equal(needsRedraw(stl, stl, null), false);
+  assert.equal(needsRedraw(stl, stl, "1:new"), false);
+  assert.equal(needsRedraw(stl, stl, "1:old"), true);
+  const threeMf = { id: 2, md5: "new", type: "3mf" };
+  const drawn = { id: 3, md5: "b" };
+  assert.equal(needsRedraw(threeMf, drawn, renderedKeyOf(threeMf, drawn)), false);
+  // 表示するファイルが変わった
+  assert.equal(needsRedraw(threeMf, drawn, renderedKeyOf(threeMf, { id: 3, md5: "a" })), true);
+  // 3MF自体が変わった直後は、サーバーが中の画像を取り出す
+  assert.equal(needsRedraw(threeMf, drawn, "2:old"), false);
 });
 
 test("リストの値は、全ファイルの印刷をまとめ、現存するファイルの更新日を使う", () => {

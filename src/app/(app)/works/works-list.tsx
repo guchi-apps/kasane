@@ -1,15 +1,19 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { filterWorks, NO_CATEGORY, type ListWork, type PrintFilter } from "@/lib/works/catalog";
 import { IntentLink } from "../link-pending";
 import { saveListQuery, takeListReturn } from "./list-link";
+import { stopDrawing, type DrawJob } from "./render-queue";
 import { VIEW_COOKIE, type WorksView } from "./view";
+import { WorkThumbnail } from "./work-thumbnail";
 
 export type WorkCard = ListWork & {
   id: number;
   thumbnail: string | null;
+  /** 画像が無い・古いときに、ブラウザで描くファイル。描けなければ null */
+  draw: (DrawJob & { redraw: boolean }) | null;
   /** 日付はサーバーで整形した文字列。記録が無い・日付の指定が無ければ null */
   lastPrinted: string | null;
   printCount: number;
@@ -40,37 +44,6 @@ const PRINT_FILTERS: [PrintFilter, string][] = [
   ["unprinted", "未印刷"],
 ];
 
-// 画像がまだ無い作品は読み込みに失敗する。壊れた画像の印を出さず、下の方眼だけにする
-const hide = (event: SyntheticEvent<HTMLImageElement>) => (event.currentTarget.style.display = "none");
-// 画面が操作できるようになる前に失敗した分は onError が呼ばれないので、ここで隠す
-const hideIfBroken = (image: HTMLImageElement | null) => {
-  if (image?.complete && !image.naturalWidth) image.style.display = "none";
-};
-
-const SQUARED =
-  "relative bg-[#252b33] bg-[linear-gradient(#3a424d_1px,transparent_1px),linear-gradient(90deg,#3a424d_1px,transparent_1px)] bg-[size:20%_20%]";
-
-function Thumbnail({ src, className }: { src: string | null; className: string }) {
-  return (
-    <div className={`${SQUARED} ${className}`}>
-      {src && (
-        // 認証の要る画像なので、next/image の最適化は通さない。読めない場合は下の方眼だけになる
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          // 画像が変わったら要素を作り直し、隠した状態を持ち越さない
-          key={src}
-          ref={hideIfBroken}
-          onError={hide}
-          src={src}
-          alt=""
-          loading="lazy"
-          className="absolute inset-0 size-full object-contain"
-        />
-      )}
-    </div>
-  );
-}
-
 const Printed = ({ printed }: { printed: boolean }) => (
   <span className={printed ? "shrink-0 font-bold text-teal-700" : "shrink-0"}>
     {printed ? "✓ 印刷済み" : "未印刷"}
@@ -90,7 +63,7 @@ function WorkRow({ work }: { work: WorkCard }) {
         place="cover"
         className={`relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-sm ${COLUMNS}`}
       >
-        <Thumbnail src={work.thumbnail} className="size-14 overflow-hidden rounded-md" />
+        <WorkThumbnail thumbnail={work.thumbnail} draw={work.draw} className="size-14 overflow-hidden rounded-md" compact />
         <div className="min-w-0">
           <p className="truncate font-bold">{work.name}</p>
           <p className="truncate text-xs text-slate-600 lg:hidden">
@@ -156,6 +129,8 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
   for (const work of works) counts.set(work.category, (counts.get(work.category) ?? 0) + 1);
   const categories = [...counts].sort(([a], [b]) => a.localeCompare(b, "ja"));
   const shown = filterWorks(works, { query, category, print });
+  // ホームを離れたら、描いている途中の読み込みをやめる
+  useEffect(() => stopDrawing, []);
 
   return (
     <>
@@ -246,7 +221,7 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
           {shown.map((work) => (
             <li key={work.id} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
               <IntentLink href={`/works/${work.id}`} place="cover" className="relative block">
-                <Thumbnail src={work.thumbnail} className="aspect-square" />
+                <WorkThumbnail thumbnail={work.thumbnail} draw={work.draw} className="aspect-square" />
                 <div className="px-2.5 py-2">
                   <p className="truncate text-sm font-bold">{work.name}</p>
                   <p className="flex justify-between gap-2 text-xs text-slate-600">
