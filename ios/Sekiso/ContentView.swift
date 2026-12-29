@@ -21,6 +21,11 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             // 別のアプリにいるあいだに回線が戻っていることがある
             if phase == .active, model.failure != nil { model.retry() }
+            if phase == .active { model.appActivated() }
+            if phase != .inactive { WidgetSession.reload() }
+        }
+        .onOpenURL { url in
+            if url == AppConfig.widgetOpenURL { model.openHome() }
         }
     }
 }

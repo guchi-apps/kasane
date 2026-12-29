@@ -162,6 +162,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   そのホストで振り分ける（鍵の列は空）。開発ビルドとTestFlightで接続先が違い、URLがその区別を持つ。
   アプリとの受け渡し（`src/lib/push/native.ts` と `ios/Sekiso/PushNotifications.swift`）を変えるときは、
   古い版のアプリからも開かれる（Web版は先に公開される）ので、前の形も受け付ける
+- **iOSのウィジェット**（`ios/ProgressWidget/`・`src/lib/widget/`・`/api/widget/*`）: `status` は `proxy.ts` のログイン確認から
+  除外し、端末ごとの鍵（`widget_tokens`。DBはハッシュだけ）で認証する。**この鍵でできることを、進捗を読むことと自分の失効より
+  増やさない。** 応答の項目は、前の版のアプリからも読まれるので変えない。詳しくは [ios/README.md](ios/README.md)
 - **エラーの説明**（`src/lib/printer/error-guide.ts`）: ホームと通知で同じ表を使う。印刷エラーとHMSは表が別。
   コードの意味は `https://e.bambulab.com/query.php?lang=ja&d=030`（`030` はA1 mini）で確かめて足し、
   **文章は写さず自分の言葉で書く**。他機種の説明は流用しない。確かめられないコードは足さない（コードだけを出す）

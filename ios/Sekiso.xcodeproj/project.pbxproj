@@ -7,28 +7,68 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0214FF1A8F3FF16DC6E54A65 /* PrintStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E02FA50C97350E12C8DBECE /* PrintStatus.swift */; };
+		03B8646181F11BB85558E436 /* WidgetTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BA2BD8A08C4A356F5BD51A3 /* WidgetTokenStore.swift */; };
 		19E12DC48DEAE58EF1D2C52B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AF3D9F2E074C1632479EFE14 /* Assets.xcassets */; };
 		1A33395D8967D0192B8CADB5 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5F989479EA124177E2C454 /* ContentView.swift */; };
+		27E7A772FA793D6ED6A3D602 /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63378B57C5C4A358D2BFA2CD /* AppConfig.swift */; };
+		2F936309F34B9138F811588B /* WidgetTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BA2BD8A08C4A356F5BD51A3 /* WidgetTokenStore.swift */; };
+		5B0A351CFA89C4885AF3D5DD /* ProgressWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96201C34F7FBDECC57C7BC98 /* ProgressWidgetViews.swift */; };
 		6B20E605CB8691E07DAD9784 /* PageViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 715FD0BB28DDB054E1766D99 /* PageViewController.swift */; };
+		7FA7A89DF1FFD0D3C17DE310 /* ProgressWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94FB5BDAF91936D8B35EF276 /* ProgressWidget.swift */; };
 		7FAD2900D38B94AF7F7CDC5F /* NativeAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56BB54F2B1542F1C17C87E23 /* NativeAuth.swift */; };
 		A04A42E3C70EC3AFC5E61724 /* SekisoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C75C2EC8FFB3E202817FFFAB /* SekisoApp.swift */; };
 		B4657F4C1D324C7988F33010 /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63378B57C5C4A358D2BFA2CD /* AppConfig.swift */; };
 		C0A954958FAAD6B70ECA84A5 /* WebViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54026333AD0DC526E02CD24D /* WebViewModel.swift */; };
+		C47F27C4170A8BA182CA50C4 /* WidgetSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF3D9519770982A9506CF125 /* WidgetSession.swift */; };
 		E4B8F709A65740243CB7EAF8 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACF957F2D2D796CA00B9ED4E /* PushNotifications.swift */; };
+		FC3CC722076E321EED682257 /* ProgressWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 946B4D1B1E2664449EC2C5B4 /* ProgressWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		0B6E0A3E26DCF3C106C18B2B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 407B1C4B2E9422709F57C568 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2EC6D63A0CB0D1A555BF8C77;
+			remoteInfo = ProgressWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		EB0DA206D390A5D68C67A9CB /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				FC3CC722076E321EED682257 /* ProgressWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		1BA2BD8A08C4A356F5BD51A3 /* WidgetTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetTokenStore.swift; sourceTree = "<group>"; };
 		1F5F989479EA124177E2C454 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		2E02FA50C97350E12C8DBECE /* PrintStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintStatus.swift; sourceTree = "<group>"; };
 		54026333AD0DC526E02CD24D /* WebViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewModel.swift; sourceTree = "<group>"; };
 		56BB54F2B1542F1C17C87E23 /* NativeAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAuth.swift; sourceTree = "<group>"; };
 		63378B57C5C4A358D2BFA2CD /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
 		715FD0BB28DDB054E1766D99 /* PageViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageViewController.swift; sourceTree = "<group>"; };
+		946B4D1B1E2664449EC2C5B4 /* ProgressWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ProgressWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		94FB5BDAF91936D8B35EF276 /* ProgressWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressWidget.swift; sourceTree = "<group>"; };
+		96201C34F7FBDECC57C7BC98 /* ProgressWidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressWidgetViews.swift; sourceTree = "<group>"; };
+		9DAC4526C5CA1F619AE9767E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		ACF957F2D2D796CA00B9ED4E /* PushNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotifications.swift; sourceTree = "<group>"; };
 		AF3D9F2E074C1632479EFE14 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BB680B22AB7EBC9262BF8119 /* ProgressWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ProgressWidget.entitlements; sourceTree = "<group>"; };
 		C75C2EC8FFB3E202817FFFAB /* SekisoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SekisoApp.swift; sourceTree = "<group>"; };
 		D40838466933079B94FB0819 /* Sekiso.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Sekiso.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DFD68331845D0C7C1DE9468F /* Sekiso.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Sekiso.entitlements; sourceTree = "<group>"; };
 		FB1CB142CE48E6FADDC21874 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		FF3D9519770982A9506CF125 /* WidgetSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSession.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -45,6 +85,7 @@
 				DFD68331845D0C7C1DE9468F /* Sekiso.entitlements */,
 				C75C2EC8FFB3E202817FFFAB /* SekisoApp.swift */,
 				54026333AD0DC526E02CD24D /* WebViewModel.swift */,
+				FF3D9519770982A9506CF125 /* WidgetSession.swift */,
 			);
 			path = Sekiso;
 			sourceTree = "<group>";
@@ -52,14 +93,37 @@
 		153C0AC5A10EB2D87DDC79D7 = {
 			isa = PBXGroup;
 			children = (
+				99EA6716A7E2A0745090F997 /* ProgressWidget */,
 				06797900DB36B417D7284764 /* Sekiso */,
+				68F1646067470B63BB94E150 /* Shared */,
 				F1FF91C7387E80C98F4B28CA /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		68F1646067470B63BB94E150 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				1BA2BD8A08C4A356F5BD51A3 /* WidgetTokenStore.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		99EA6716A7E2A0745090F997 /* ProgressWidget */ = {
+			isa = PBXGroup;
+			children = (
+				9DAC4526C5CA1F619AE9767E /* Info.plist */,
+				2E02FA50C97350E12C8DBECE /* PrintStatus.swift */,
+				BB680B22AB7EBC9262BF8119 /* ProgressWidget.entitlements */,
+				94FB5BDAF91936D8B35EF276 /* ProgressWidget.swift */,
+				96201C34F7FBDECC57C7BC98 /* ProgressWidgetViews.swift */,
+			);
+			path = ProgressWidget;
 			sourceTree = "<group>";
 		};
 		F1FF91C7387E80C98F4B28CA /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				946B4D1B1E2664449EC2C5B4 /* ProgressWidget.appex */,
 				D40838466933079B94FB0819 /* Sekiso.app */,
 			);
 			name = Products;
@@ -68,16 +132,35 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		2EC6D63A0CB0D1A555BF8C77 /* ProgressWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3C6141DB3A0734078FB8E5BD /* Build configuration list for PBXNativeTarget "ProgressWidget" */;
+			buildPhases = (
+				0C16E63E746123DD2462C7EE /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ProgressWidget;
+			packageProductDependencies = (
+			);
+			productName = ProgressWidget;
+			productReference = 946B4D1B1E2664449EC2C5B4 /* ProgressWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		ADC9CD97CF971BA688BB1594 /* Sekiso */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = B893EAD6C96126E686307589 /* Build configuration list for PBXNativeTarget "Sekiso" */;
 			buildPhases = (
 				C56B3EADB1A0A14DAC79E661 /* Sources */,
 				0893EF5180BF90A37F614FD3 /* Resources */,
+				EB0DA206D390A5D68C67A9CB /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4E60372D090FE81E0CC42912 /* PBXTargetDependency */,
 			);
 			name = Sekiso;
 			packageProductDependencies = (
@@ -95,6 +178,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					2EC6D63A0CB0D1A555BF8C77 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
 					ADC9CD97CF971BA688BB1594 = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
@@ -116,6 +203,7 @@
 			projectRoot = "";
 			targets = (
 				ADC9CD97CF971BA688BB1594 /* Sekiso */,
+				2EC6D63A0CB0D1A555BF8C77 /* ProgressWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -132,6 +220,18 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		0C16E63E746123DD2462C7EE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				27E7A772FA793D6ED6A3D602 /* AppConfig.swift in Sources */,
+				0214FF1A8F3FF16DC6E54A65 /* PrintStatus.swift in Sources */,
+				7FA7A89DF1FFD0D3C17DE310 /* ProgressWidget.swift in Sources */,
+				5B0A351CFA89C4885AF3D5DD /* ProgressWidgetViews.swift in Sources */,
+				03B8646181F11BB85558E436 /* WidgetTokenStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C56B3EADB1A0A14DAC79E661 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -143,10 +243,20 @@
 				E4B8F709A65740243CB7EAF8 /* PushNotifications.swift in Sources */,
 				A04A42E3C70EC3AFC5E61724 /* SekisoApp.swift in Sources */,
 				C0A954958FAAD6B70ECA84A5 /* WebViewModel.swift in Sources */,
+				C47F27C4170A8BA182CA50C4 /* WidgetSession.swift in Sources */,
+				2F936309F34B9138F811588B /* WidgetTokenStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4E60372D090FE81E0CC42912 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2EC6D63A0CB0D1A555BF8C77 /* ProgressWidget */;
+			targetProxy = 0B6E0A3E26DCF3C106C18B2B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		073D6B09653EDB2259887C78 /* Debug */ = {
@@ -166,6 +276,22 @@
 			};
 			name = Debug;
 		};
+		078C71310386175FD727C012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ProgressWidget/ProgressWidget.entitlements;
+				INFOPLIST_FILE = ProgressWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.sekiso.ProgressWidget;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		14A4CD7D8D90EFFF2D907ED3 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -178,6 +304,22 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.sekiso;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C301AE155D5948FE1D59B173 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ProgressWidget/ProgressWidget.entitlements;
+				INFOPLIST_FILE = ProgressWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.sekiso.ProgressWidget;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -313,6 +455,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		3C6141DB3A0734078FB8E5BD /* Build configuration list for PBXNativeTarget "ProgressWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				078C71310386175FD727C012 /* Debug */,
+				C301AE155D5948FE1D59B173 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		8E0952DD1DD5C80154D2F16B /* Build configuration list for PBXProject "Sekiso" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

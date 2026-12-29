@@ -67,7 +67,7 @@ jobs:
         ^\.github/secrets-manifest\.tsv$ :: シークレット定義の変更 (.github/secrets-manifest.tsv)
         (^|/)requirements[^/]*\.txt$|(^|/)pyproject\.toml$|(^|/)Pipfile$ :: 依存関係の変更 (requirements*.txt, pyproject.toml, Pipfile)
         /package\.json$ :: ルート以外の依存関係の変更 (frontend/package.json など。dependency-checkはルートしか見ない)
-        ^src/proxy\.ts$|^src/lib/(auth[^/]*|dev-login|request-origin)\.ts$|^src/lib/supabase/|^src/lib/printer/(token|command[^/]*)\.ts$|^src/lib/aide-data/|^src/lib/slice/server\.ts$|^slicer/(auth|drive)\.py$|^src/app/api/(dev|printer|slicer|internal|aide-data|photos|prints|push)/ :: 認証まわりの変更 (src/proxy.ts, src/lib/ の認証関連, src/lib/aide-data/**, src/lib/slice/server.ts, slicer/{auth,drive}.py, src/app/api/{dev,printer,slicer,internal,aide-data,photos,prints,push}/**)
+        ^src/proxy\.ts$|^src/lib/(auth[^/]*|dev-login|request-origin)\.ts$|^src/lib/supabase/|^src/lib/printer/(token|command[^/]*)\.ts$|^src/lib/aide-data/|^src/lib/slice/server\.ts$|^src/lib/widget/|^slicer/(auth|drive)\.py$|^src/app/api/(dev|printer|slicer|internal|aide-data|photos|prints|push|widget)/ :: 認証まわりの変更 (src/proxy.ts, src/lib/ の認証関連, src/lib/aide-data/**, src/lib/slice/server.ts, src/lib/widget/**, slicer/{auth,drive}.py, src/app/api/{dev,printer,slicer,internal,aide-data,photos,prints,push,widget}/**)
       # 上の uses: と同じタグを指定する。片方だけ上げると新しいワークフローで
       # 古いプロンプトが使われる。
       prompts-ref: workflows/v62

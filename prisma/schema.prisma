@@ -317,3 +317,18 @@ model PushSubscription {
 
   @@map("push_subscriptions")
 }
+
+/// iOSのウィジェットが進捗を読むための鍵（src/lib/widget/tokens.ts）。鍵そのものは端末だけが持つ。
+model WidgetToken {
+  id         Int      @id @default(autoincrement())
+  /// 鍵のSHA-256
+  tokenHash  String   @unique @db.Char(64)
+  /// 発行したアカウント。許可から外れたら通さない
+  email      String   @db.VarChar(255)
+  createdAt  DateTime
+  /// 最後に使った時刻。1日より細かくは更新しない
+  lastUsedAt DateTime
+
+  @@index([lastUsedAt])
+  @@map("widget_tokens")
+}
