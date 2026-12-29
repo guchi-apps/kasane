@@ -163,6 +163,8 @@ model Print {
   deduction String?   @db.VarChar(20)
   /// 画面で手で登録した印刷。日付だけを持ち（時刻は日本時間の正午）、残量は引かない
   manual    Boolean   @default(false)
+  /// 手で登録した印刷で、印刷日を指定していない。startedAt / endedAt は仮の値なので画面に出さない
+  undated   Boolean   @default(false)
   /// 印刷したファイル。ジョブ名から決められないときは null（画面で選ぶ）
   fileId    Int?
   file      WorkFile? @relation(fields: [fileId], references: [id], onDelete: SetNull)

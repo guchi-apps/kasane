@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { parseFit, parsePrintDate, parseResult, ResultError, SKIPPED } from "@/lib/results/results";
+import { parseFit, parsePrintDate, printDateColumns, parseResult, ResultError, SKIPPED } from "@/lib/results/results";
 
 export type ActionState = { error: string | null; done: number };
 
@@ -62,8 +62,9 @@ export async function deletePhoto(photoId: number, previous: ActionState) {
 // 日付の変更と削除は、手で登録した記録だけ。プリンターの記録は差し引きと結び付いている
 export async function updatePrintDate(printId: number, previous: ActionState, form: FormData) {
   return run(previous, async () => {
-    const date = parsePrintDate(form.get("date"), new Date());
-    return prisma.print.updateMany({ where: { id: printId, manual: true }, data: { startedAt: date, endedAt: date } });
+    const now = new Date();
+    const date = parsePrintDate(form.get("date"), now);
+    return prisma.print.updateMany({ where: { id: printId, manual: true }, data: printDateColumns(date, now) });
   });
 }
 

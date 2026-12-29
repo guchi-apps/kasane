@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -15,9 +14,10 @@ import {
   sourceKeyOf,
   VIEWABLE_TYPES,
 } from "@/lib/works/catalog";
+import { UNDATED_LABEL } from "@/lib/results/results";
 import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
-import { LinkPending } from "../../link-pending";
+import { WorksListLink } from "../list-link";
 import { formatDay } from "../../printer/format";
 
 export const metadata: Metadata = { title: "作品 | sekiso" };
@@ -53,13 +53,16 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   if (!work) notFound();
   // 手で登録した過去の印刷があるので、登録順ではなく印刷日で並べる
   const printedAt = (print: (typeof prints)[number]) => print.endedAt ?? print.startedAt;
-  prints.sort((a, b) => printedAt(b).getTime() - printedAt(a).getTime() || b.id - a.id);
-  const lastFinished = prints.find((print) => print.status === "finished");
+  // 日付の指定が無い記録は、いつ刷ったか分からないので最後に置く
+  prints.sort(
+    (a, b) => Number(a.undated) - Number(b.undated) || printedAt(b).getTime() - printedAt(a).getTime() || b.id - a.id,
+  );
+  const lastFinished = prints.find((print) => print.status === "finished" && !print.undated);
   const photos = prints.flatMap((print) =>
     print.photos.map((photo) => ({
       id: photo.id,
       printId: print.id,
-      caption: [formatDay(printedAt(print)), print.file?.version].filter(Boolean).join("・"),
+      caption: [print.undated ? UNDATED_LABEL : formatDay(printedAt(print)), print.file?.version].filter(Boolean).join("・"),
     })),
   );
   const usageKeys = new Set(document.spools.flatMap((item) => item.usages.flatMap((usage) => usage.jobKey ?? [])));
@@ -93,10 +96,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/" className="text-slate-600 hover:underline">
-          ‹ 作品一覧
-          <LinkPending />
-        </Link>
+        <WorksListLink />
       </p>
       <WorkView
         workId={id}
