@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { buildViews, round1 } from "@/lib/filament/calc";
 import { formatExactGrams, formatGrams } from "@/lib/filament/format";
+import { ModelViewer } from "@/components/model-viewer";
 import { filamentStore } from "@/lib/filament/server";
-import { printerFileName } from "@/lib/printer/command";
 import { commandStore, printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
-import { loadPrintInfo } from "@/lib/works/load-print-info";
+import { loadPrintTarget, printSource } from "@/lib/slice/target";
+import { isSliceable } from "@/lib/slice/slice";
+import { VIEWABLE_TYPES } from "@/lib/works/catalog";
 import { PrintInfoError } from "@/lib/works/print-info";
 import { AutoRefresh } from "../../../../printer/auto-refresh";
 import { formatAge, formatMinutes } from "../../../../printer/format";
@@ -31,12 +33,15 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
   if (!Number.isSafeInteger(workId) || !Number.isSafeInteger(fileNumber)) notFound();
   const file = await prisma.workFile.findFirst({
     where: { id: fileNumber, workId, present: true },
-    include: { work: { select: { name: true } } },
+    include: { work: { select: { name: true } }, slice: true },
   });
-  const name = file && printerFileName(file.path);
-  if (!file || !name) notFound();
+  const source = file && printSource(file);
+  // 結果がまだ無い・古いときは、スライスの画面で理由を見せてやり直せるようにする
+  if (file && !source && isSliceable(file)) redirect(`/works/${workId}/slice/${file.id}`);
+  if (!file || !source) notFound();
+  const { slice } = source;
 
-  const info = await loadPrintInfo(file).catch((error: unknown) => {
+  const info = await loadPrintTarget(file, source).catch((error: unknown) => {
     if (error instanceof PrintInfoError) return error.message;
     throw error;
   });
@@ -54,6 +59,13 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
         {back}
         <h1 className="text-xl font-bold">このファイルは印刷できません</h1>
         <p className="mt-2 text-sm">{info}</p>
+        {isSliceable(file) && (
+          <p className="mt-3 text-sm">
+            <Link href={`/works/${workId}/slice/${file.id}`} className="text-blue-700 underline">
+              スライスし直す
+            </Link>
+          </p>
+        )}
       </>
     );
   }
@@ -75,6 +87,11 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
       <h1 className="text-xl font-bold">印刷の確認</h1>
       <div className="mt-3 grid items-start gap-4 md:grid-cols-2">
         <section className={`${PANEL} min-w-0`}>
+          {slice && VIEWABLE_TYPES.includes(file.type) && (
+            <div className="mb-3 h-64 overflow-hidden rounded-lg">
+              <ModelViewer url={`/api/files/${file.id}`} type={file.type} size={Number(file.size)} thumbnailUrl={null} />
+            </div>
+          )}
           {info.image && (
             // eslint-disable-next-line @next/next/no-img-element -- ファイルから取り出した画像（data URL）
             <img src={info.image} alt="プレートの画像" className="mb-3 h-40 w-full rounded-lg bg-slate-100 object-contain" />
@@ -88,7 +105,34 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
             <dd>
               {formatExactGrams(info.usedG)} g（{info.filamentType}・1色）
             </dd>
+            {slice && (
+              <>
+                <dt className="text-slate-600">層の高さ</dt>
+                <dd>{slice.layerHeight === null ? "—" : `${slice.layerHeight.toFixed(2)} mm`}</dd>
+                <dt className="text-slate-600">サポート</dt>
+                <dd>{slice.support ? "あり" : "なし"}</dd>
+                <dt className="text-slate-600">個数</dt>
+                <dd>{slice.copies}</dd>
+                <dt className="text-slate-600">プレート</dt>
+                <dd>テクスチャードPEI{slice.bedTemp !== null && `（ベッド ${slice.bedTemp}℃）`}</dd>
+                <dt className="text-slate-600">向き</dt>
+                <dd>
+                  {slice.orient
+                    ? "自動で調整（表示は元のファイルの向きです）"
+                    : VIEWABLE_TYPES.includes(file.type)
+                      ? "元のファイルのまま"
+                      : "元のファイルのまま（この形式は表示できません）"}
+                </dd>
+              </>
+            )}
           </dl>
+          {slice && (
+            <p className="mt-3 text-sm">
+              <Link href={`/works/${workId}/slice/${file.id}`} className="text-blue-700 underline">
+                設定を変えてスライスし直す
+              </Link>
+            </p>
+          )}
         </section>
         <div className="min-w-0 space-y-3">
           <dl className={`${PANEL} ${LIST}`}>

@@ -36,6 +36,7 @@
 pnpm lint
 pnpm typecheck
 pnpm test
+python3 -m unittest discover -s slicer
 pnpm build:ci
 ```
 
@@ -132,6 +133,14 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `markSeen()` で残し、開始は `startBlocker()`（受け取りも確かめる）で止める。開始直前の `go()` は受け取りを
   確かめない。開発サーバーでは `/api/printer/command/claim` を呼ぶまで開始できない。AIDEなど外部に操作の口を作らない。アプリから始めた印刷の使用量は、転送した中身から
   読む（SDの `/cache` に古い同名ファイルがありうる）
+- **画面からのスライス**（`slicer/`・`src/lib/slice/`・`/api/slicer/*`）: subpcが依頼を取りに来る。結果はドライブの
+  専用フォルダで、書くのは subpc の本人認証（`drive.file`）だけ。**VPSのサービスアカウントは読み取り専用のまま。**
+  取り込みは `properties.sekisoSlice` の付いたファイルを除く。印刷の指示と記録は元ファイルへ結び（`fileId`）、
+  転送する中身だけ `print_commands.sliceDriveFileId` で差し替える。送る中身は `printSource()`・`loadPrintTarget()` で
+  決める（元ファイルと結果の両方のmd5を確かめる）。対応素材（`SLICE_MATERIALS`）は `slicer/slicing.py` の
+  `FILAMENTS` と揃える。Bambu Studio のコマンドラインは STEP を読めず（`gmsh` で変換）、プレートの種類を指定しないと
+  ベッドが35℃になり、`printer_model_id` は空になる（`finish_result()` が書き込む）。画面の無い環境では
+  プレートの画像が付かない
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く

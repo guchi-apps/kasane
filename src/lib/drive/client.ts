@@ -86,6 +86,7 @@ type DriveFile = {
   createdTime?: string;
   modifiedTime?: string;
   trashed?: boolean;
+  properties?: Record<string, string>;
 };
 
 export function createDriveSource(config: DriveConfig): DriveSource {
@@ -119,7 +120,7 @@ export function createDriveSource(config: DriveConfig): DriveSource {
           const params = new URLSearchParams({
             q: `'${folder.id.replaceAll("'", "\\'")}' in parents and trashed = false`,
             fields:
-              "nextPageToken,incompleteSearch,files(id,name,mimeType,md5Checksum,size,createdTime,modifiedTime)",
+              "nextPageToken,incompleteSearch,files(id,name,mimeType,md5Checksum,size,createdTime,modifiedTime,properties)",
             pageSize: "1000",
             supportsAllDrives: "true",
             includeItemsFromAllDrives: "true",
@@ -129,6 +130,8 @@ export function createDriveSource(config: DriveConfig): DriveSource {
             await (await get(`${API_URL}?${params}`)).json();
           if (page.incompleteSearch) throw new DriveError("Googleドライブの一覧が揃いませんでした");
           for (const file of page.files) {
+            // sekiso がスライスして置いた結果は、作品のファイルにしない（`slicer/drive.py` が付ける印）
+            if (file.properties?.sekisoSlice) continue;
             const segments = [...folder.segments, file.name];
             if (file.mimeType === FOLDER_TYPE) {
               folders.push({ id: file.id, segments });

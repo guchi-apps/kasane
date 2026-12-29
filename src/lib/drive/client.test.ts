@@ -29,7 +29,11 @@ test("サブフォルダとページをたどり、ドライブのAPIはGETだ�
     if (url.pathname.endsWith("/root")) return Response.json({ id: "root", mimeType: folder });
     const query = url.searchParams.get("q") ?? "";
     if (query.startsWith("'sub'")) return Response.json({ files: [{ id: "b", name: "b.stl" }] });
-    if (url.searchParams.has("pageToken")) return Response.json({ files: [{ id: "a", name: "a.stl" }] });
+    if (url.searchParams.has("pageToken")) {
+      // sekisoがスライスして置いた結果は、一覧に入れない
+      const sliced = { id: "c", name: "a.gcode.3mf", properties: { sekisoSlice: "1" } };
+      return Response.json({ files: [{ id: "a", name: "a.stl" }, sliced] });
+    }
     return Response.json({ files: [{ id: "sub", name: "分類", mimeType: folder }], nextPageToken: "2" });
   });
 
