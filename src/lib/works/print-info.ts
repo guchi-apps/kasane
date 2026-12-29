@@ -20,6 +20,8 @@ export type PrintInfo = {
 
 /** 開始できないファイル。メッセージはそのまま画面へ出す */
 export class PrintInfoError extends Error {}
+/** ドライブを一時的に読めなかったとき。ファイルが悪いとは限らない */
+export class PrintInfoUnavailableError extends PrintInfoError {}
 
 const attribute = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
 

@@ -107,7 +107,7 @@ export function createSliceStore(prisma: PrismaClient) {
               minutes: report.minutes,
               finishedAt: now,
             }
-          : { status: "failed", message: report.message, finishedAt: now },
+          : { status: "failed", message: report.message, driveFileId: report.driveFileId, finishedAt: now },
       });
       return count === 1;
     },

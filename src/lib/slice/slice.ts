@@ -48,7 +48,7 @@ export function parseSliceOptions(form: FormData): SliceOptions | string {
 }
 
 export type SliceReport =
-  | { attempt: number; ok: false; message: string }
+  | { attempt: number; ok: false; message: string; driveFileId?: string }
   | {
       attempt: number;
       ok: true;
@@ -62,18 +62,21 @@ export type SliceReport =
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
+const isDriveFileId = (value: unknown): value is string => typeof value === "string" && /^[\w-]{1,128}$/.test(value);
+
 export function parseSliceReport(body: unknown): SliceReport | null {
   const report = body as Record<string, unknown> | null;
   if (!report || !Number.isSafeInteger(report.attempt)) return null;
   const attempt = report.attempt as number;
   if (report.ok === false) {
     const message = typeof report.message === "string" && report.message ? report.message : "スライスに失敗しました";
-    return { attempt, ok: false, message: message.slice(0, 200) };
+    const failed = { attempt, ok: false as const, message: message.slice(0, 200) };
+    return isDriveFileId(report.driveFileId) ? { ...failed, driveFileId: report.driveFileId } : failed;
   }
   const info = report.info as Record<string, unknown> | undefined;
   const { driveFileId, md5 } = report;
   if (report.ok !== true || !info) return null;
-  if (typeof driveFileId !== "string" || !/^[\w-]{1,128}$/.test(driveFileId)) return null;
+  if (!isDriveFileId(driveFileId)) return null;
   if (typeof md5 !== "string" || !/^[0-9a-f]{32}$/.test(md5)) return null;
   const { bedTemp, layerHeight, usedG, minutes } = info;
   if (!Number.isSafeInteger(bedTemp) || !isNumber(layerHeight) || !isNumber(usedG)) return null;
