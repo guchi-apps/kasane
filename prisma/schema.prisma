@@ -170,7 +170,7 @@ model Print {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  /// 出来（success / flawed / failed / skipped）。null は未記入、skipped は「記録しない」
+  /// 出来（success / flawed / failed / aborted / skipped）。null は未記入、skipped は「記録しない」
   outcome    String?      @db.VarChar(16)
   resultMemo String?      @db.Text
   photos     PrintPhoto[]

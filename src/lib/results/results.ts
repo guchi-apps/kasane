@@ -9,6 +9,8 @@ export const OUTCOMES = {
   success: ["成功", "bg-emerald-100 text-emerald-800"],
   flawed: ["難あり", "bg-amber-100 text-amber-800"],
   failed: ["失敗", "bg-red-100 text-red-800"],
+  // 造形の失敗ではなく、途中でやめた印刷
+  aborted: ["中断", "bg-slate-200 text-slate-700"],
 } as const;
 export type Outcome = keyof typeof OUTCOMES;
 /** 「記録しない」を選んだ印刷。未記入の一覧に出さない */
