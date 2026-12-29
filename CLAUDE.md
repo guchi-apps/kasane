@@ -94,12 +94,20 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **作品の画面**（`src/app/(app)/works/`・`src/lib/works/`）: 手元にドライブは無いので、開発サーバーは
   `driveFileId` が `seed-` で始まるファイルに架空の箱（`dev-files.ts`）を返す（本番では無効）。ドライブの
   ファイルはメモリに溜めずに流す（本番のヒープ上限は128MB）。3MFの解析は `DOMParser` を使うので
-  Workerへ出せない。一覧は3Dモデルを読まず、`work_thumbnails` の画像を使う。ブラウザが描いた画像の受け付けは
-  `acceptsRendered()` で決める（`ensureThumbnail` の `null` は読み取り失敗も含むので、判定に使わない）。
+  Workerへ出せない。一覧は `work_thumbnails` の画像を使い、無い・古いものだけを、画面に見えた順に
+  1件ずつブラウザで描いて保存する（`works/render-queue.ts`。`MAX_LIST_DRAW_BYTES` を超えるファイルは描かない）。
+  ブラウザが描いた画像の受け付けは `acceptsRendered()` で決める（`ensureThumbnail` の `null` は読み取り失敗も
+  含むので、判定に使わない）。
   `work_thumbnails.sourceKey` は元ファイルの印と一致するとは限らない（画像の無い3MFの代わりにSTLを描くと
   `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う。
-  一覧の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（プリンターの記録は `printed` を
-  立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
+  一覧と詳細の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（`isPrinted()`。
+  プリンターの記録は `printed` を立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
+- **作成日と部品セット**: 作成日はドライブの `createdTime`（`files.driveCreatedAt`。上書き保存では変わらない）で、
+  未取得なら `createdAtOf()` が更新日で代用する。`pickThumbnailSource()` は更新日のまま（表示する版の選び方は別）。
+  部品セットは `works.setKey` が同じ作品の組（1作品1セット。ファイルは移さない）。作品を消す・移す処理を足したら、
+  残り1点のセットを `dissolveLonely()` で解消する（`src/lib/works/sets.ts`）
+- **worktreeごとの開発用DB**: `sudo` が使えないときは `.env.local` のDB名を `app_sekiso_…` に変え、開発用ユーザーで
+  `mysql` から `CREATE DATABASE` してから `pnpm db:migrate:deploy` する（DBが無いままだと `P1010` で失敗する）
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
   改行を含む鍵はbase64にする
 - **プリンター**: DeskMini の `collector/`（Python。テストは `python3 -m unittest discover -s collector`）が
@@ -243,7 +251,6 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新
 
 - `release-flow-version.yml` … 公開（issue-deckの公開画面の「公開する」）の版上げ。ファイル名を変えないこと
 - `issue-labels.yml` … 進捗の状態遷移をイベント駆動で報告する
-- `release-develop-to-main.yml` … バージョンbump PRと develop→main のPR作成
 - `version-tag-check.yml` … バージョンの上げ忘れをmain宛PRで落とす。**消さないこと**——
   初回の`main`マージが作った`vX.Y.Z`タグと同じバージョンのまま2回目のリリースを出すと、
   `deploy.yml`のタグ作成が落ちて本番デプロイが止まる（guchi-apps/issue-deck#2378）

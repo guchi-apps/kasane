@@ -46,8 +46,9 @@ test("JPEGとして読めないものは受けない", () => {
 
 const form = (values: Record<string, unknown>) => (key: string) => values[key];
 
-test("出来は3つから選ぶ", () => {
+test("出来は4つから選ぶ", () => {
   assert.deepEqual(parseResult(form({ outcome: "flawed", memo: " 反った " })), { outcome: "flawed", resultMemo: "反った" });
+  assert.deepEqual(parseResult(form({ outcome: "aborted" })), { outcome: "aborted", resultMemo: null });
   for (const outcome of [undefined, "skipped", "toString"]) {
     assert.throws(() => parseResult(form({ outcome })), ResultError);
   }

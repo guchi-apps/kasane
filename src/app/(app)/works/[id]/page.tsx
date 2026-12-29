@@ -5,15 +5,20 @@ import { prisma } from "@/lib/db";
 import { filamentStore } from "@/lib/filament/server";
 import { printerFileName } from "@/lib/printer/command";
 import {
+  createdAtOf,
   formatSize,
+  isPrinted,
   isThumbnailCurrent,
   NO_CATEGORY,
   pickThumbnailSource,
   pickViewFile,
   sortFiles,
   sourceKeyOf,
+  summarizeFiles,
+  thumbnailUrlOf,
   VIEWABLE_TYPES,
 } from "@/lib/works/catalog";
+import { formatDate } from "@/lib/filament/format";
 import { UNDATED_LABEL } from "@/lib/results/results";
 import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
@@ -22,7 +27,11 @@ import { formatDay } from "../../printer/format";
 
 export const metadata: Metadata = { title: "作品 | sekiso" };
 
-const DATE = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", dateStyle: "short" });
+const DATE_TIME = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Tokyo",
+  dateStyle: "short",
+  timeStyle: "short",
+});
 
 export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   const current = await getCurrentUser();
@@ -37,7 +46,10 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
     }),
     prisma.work.findMany({
       where: { id: { not: id } },
-      select: { id: true, name: true, category: true, _count: { select: { files: true } } },
+      include: {
+        files: { include: { prints: { where: { status: "finished" }, select: { startedAt: true, endedAt: true, undated: true } } } },
+        thumbnail: { select: { updatedAt: true } },
+      },
       orderBy: [{ name: "asc" }, { id: "asc" }],
     }),
     prisma.print.findMany({
@@ -67,22 +79,56 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   );
   const usageKeys = new Set(document.spools.flatMap((item) => item.usages.flatMap((usage) => usage.jobKey ?? [])));
 
-  const files = sortFiles(work.files).map((file) => ({
-    id: file.id,
-    name: file.path.split("/").at(-1) ?? file.path,
-    type: file.type,
-    size: Number(file.size),
-    present: file.present,
-    printable: file.present && file.sliced === true && printerFileName(file.path) !== null,
-    detail: [
-      file.version,
-      formatSize(Number(file.size)),
-      DATE.format(file.modifiedAt),
-      file.sliced ? "スライス済み" : null,
-    ]
-      .filter(Boolean)
-      .join("・"),
-  }));
+  const files = sortFiles(work.files).map((file) => {
+    const created = DATE_TIME.format(createdAtOf(file));
+    const updated = DATE_TIME.format(file.modifiedAt);
+    return {
+      id: file.id,
+      name: file.path.split("/").at(-1) ?? file.path,
+      type: file.type,
+      size: Number(file.size),
+      present: file.present,
+      printable: file.present && file.sliced === true && printerFileName(file.path) !== null,
+      detail: [
+        `作成 ${created}`,
+        // 上書き保存では作成日が変わらないので、日が違えば更新日も出す
+        updated.slice(0, 10) !== created.slice(0, 10) ? `更新 ${updated}` : null,
+        file.version,
+        formatSize(Number(file.size)),
+        file.sliced ? "スライス済み" : null,
+      ]
+        .filter(Boolean)
+        .join("・"),
+    };
+  });
+  const today = formatDay(new Date());
+  // セットの欄に出す形。候補は作成日の新しい順（いま作った部品を先頭にする）
+  const toPart = (item: (typeof others)[number], finished: number) => {
+    const { createdAt } = summarizeFiles(item.files);
+    return {
+      id: item.id,
+      name: item.name,
+      category: item.category || NO_CATEGORY,
+      thumbnail: thumbnailUrlOf(item.id, item.files, item.thumbnail),
+      createdAt: createdAt?.getTime() ?? 0,
+      created: createdAt && formatDate(formatDay(createdAt), today),
+      printed: isPrinted(item.printed, finished),
+    };
+  };
+  const partOf = (item: (typeof others)[number]) => toPart(item, summarizeFiles(item.files).printCount);
+  const finishedCount = prints.filter((print) => print.status === "finished").length;
+  const parts =
+    work.setKey === null
+      ? []
+      : [
+          toPart({ ...work, files: work.files.map((file) => ({ ...file, prints: [] })) }, finishedCount),
+          ...others.filter((other) => other.setKey === work.setKey).map(partOf),
+        ].sort((a, b) => a.id - b.id);
+  // 別のセットの作品は、この作品がまだセットに入っていないときだけ選べる（そのセットに加わる）
+  const candidates = others
+    .filter((other) => other.setKey === null || work.setKey === null)
+    .map(partOf)
+    .sort((a, b) => b.createdAt - a.createdAt || a.id - b.id);
   const viewable = work.files.filter((file) => VIEWABLE_TYPES.includes(file.type));
   const source = pickThumbnailSource(work.files);
   const viewFile = pickViewFile(viewable);
@@ -107,11 +153,14 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
         categories={[...new Set([category, ...others.map((other) => other.category)].filter(Boolean))].sort()}
         others={others.map((other) => ({
           id: other.id,
-          label: `${other.name}（${other.category || NO_CATEGORY}・ファイル${other._count.files}件）`,
+          label: `${other.name}（${other.category || NO_CATEGORY}・ファイル${other.files.length}件）`,
         }))}
         photos={photos}
+        printed={isPrinted(printed, finishedCount)}
         lastPrinted={lastFinished ? formatDay(printedAt(lastFinished)) : null}
-        today={formatDay(new Date())}
+        today={today}
+        parts={parts}
+        candidates={candidates}
       />
       <PrintHistory prints={prints} usageKeys={usageKeys} />
     </>

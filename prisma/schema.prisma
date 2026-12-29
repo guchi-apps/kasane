@@ -35,6 +35,8 @@ model Work {
   memo           String?  @db.Text
   /// 印刷したことがあるか。画面で手で切り替える
   printed        Boolean  @default(false)
+  /// 一緒に使う部品のセット。同じ値の作品どうしが1組。null はセットに入っていない
+  setKey         Int?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -70,6 +72,8 @@ model WorkFile {
   md5         String?  @db.VarChar(32)
   size        BigInt
   modifiedAt  DateTime
+  /// ドライブ上の作成日時。null は未取得（表示と並べ替えは modifiedAt で代用する）
+  driveCreatedAt DateTime?
   /// null は未判定（3MFを読めなかった）
   sliced      Boolean?
   /// ドライブに現存するか
@@ -171,7 +175,7 @@ model Print {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  /// 出来（success / flawed / failed / skipped）。null は未記入、skipped は「記録しない」
+  /// 出来（success / flawed / failed / aborted / skipped）。null は未記入、skipped は「記録しない」
   outcome    String?      @db.VarChar(16)
   resultMemo String?      @db.Text
   photos     PrintPhoto[]

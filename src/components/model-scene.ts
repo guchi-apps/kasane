@@ -61,6 +61,18 @@ function label(text: string, height: number): THREE.Sprite {
 
 export type Scene = ReturnType<typeof createScene>;
 
+/** 画面に出さずに、一覧用の画像だけを作る。 */
+export async function drawThumbnail(model: THREE.Object3D): Promise<Blob | null> {
+  // 画面に置かない要素は大きさが0なので、captureの正方形でだけ描かれる
+  const scene = createScene(document.createElement("div"));
+  try {
+    scene.show(model);
+    return await scene.capture();
+  } finally {
+    scene.dispose();
+  }
+}
+
 export function createScene(container: HTMLElement) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));

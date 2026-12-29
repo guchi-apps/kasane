@@ -5,11 +5,16 @@ import {
   acceptsRendered,
   isStoredFor,
   isThumbnailCurrent,
+  needsRedraw,
   renderedKeyOf,
   sourceKeyOf,
   filterWorks,
+  isPrinted,
   summarizeFiles,
   mergeFields,
+  createdAtOf,
+  sortFiles,
+  sortWorks,
   parseWorkFields,
   pickThumbnailSource,
   pickViewFile,
@@ -108,6 +113,20 @@ test("3MFの中の画像を部分取得で取り出せる", async () => {
   assert.equal(image?.subarray(1, 4).toString(), "PNG");
 });
 
+test("一覧は、古い画像が返る場合だけ描き直す", () => {
+  const stl = { id: 1, md5: "new", type: "stl" };
+  assert.equal(needsRedraw(stl, stl, null), false);
+  assert.equal(needsRedraw(stl, stl, "1:new"), false);
+  assert.equal(needsRedraw(stl, stl, "1:old"), true);
+  const threeMf = { id: 2, md5: "new", type: "3mf" };
+  const drawn = { id: 3, md5: "b" };
+  assert.equal(needsRedraw(threeMf, drawn, renderedKeyOf(threeMf, drawn)), false);
+  // 表示するファイルが変わった
+  assert.equal(needsRedraw(threeMf, drawn, renderedKeyOf(threeMf, { id: 3, md5: "a" })), true);
+  // 3MF自体が変わった直後は、サーバーが中の画像を取り出す
+  assert.equal(needsRedraw(threeMf, drawn, "2:old"), false);
+});
+
 test("リストの値は、全ファイルの印刷をまとめ、現存するファイルの更新日を使う", () => {
   const day = (value: string) => new Date(`2026-${value}T12:00:00+09:00`);
   const files = [
@@ -117,6 +136,51 @@ test("リストの値は、全ファイルの印刷をまとめ、現存する�
       { startedAt: day("12-01"), endedAt: day("12-01"), undated: true },
     ] },
   ];
-  assert.deepEqual(summarizeFiles(files), { lastPrintedAt: day("05-02"), printCount: 3, updatedAt: day("03-01") });
-  assert.deepEqual(summarizeFiles([]), { lastPrintedAt: null, printCount: 0, updatedAt: null });
+  assert.deepEqual(summarizeFiles(files), {
+    createdAt: day("03-01"),
+    lastPrintedAt: day("05-02"),
+    printCount: 3,
+    updatedAt: day("03-01"),
+  });
+  assert.deepEqual(summarizeFiles([]), { createdAt: null, lastPrintedAt: null, printCount: 0, updatedAt: null });
+});
+
+test("手のチェックか完了した記録があれば印刷済み", () => {
+  assert.equal(isPrinted(false, 0), false);
+  assert.equal(isPrinted(true, 0), true);
+  assert.equal(isPrinted(false, 1), true);
+});
+
+test("作成日はドライブの作成日時を使い、無ければ更新日で代用する", () => {
+  const modifiedAt = new Date("2026-03-01");
+  const driveCreatedAt = new Date("2026-01-01");
+  assert.equal(createdAtOf({ modifiedAt, driveCreatedAt }), driveCreatedAt);
+  assert.equal(createdAtOf({ modifiedAt, driveCreatedAt: null }), modifiedAt);
+});
+
+test("作品は作成日の新しい順か、名前順に並べる", () => {
+  const works = [
+    { id: 1, name: "箱10", createdAt: 1 },
+    { id: 2, name: "箱2", createdAt: 3 },
+    { id: 3, name: "蓋", createdAt: null },
+  ];
+  assert.deepEqual(sortWorks(works, "created").map((work) => work.id), [2, 1, 3]);
+  assert.deepEqual(sortWorks(works, "name").map((work) => work.id), [3, 2, 1]);
+});
+
+test("ファイルは現存するものを先に、作成日の新しい順に並べる", () => {
+  const file = (id: number, present: boolean, created: string, modified: string) => ({
+    id,
+    type: "stl",
+    md5: null,
+    present,
+    driveCreatedAt: new Date(created),
+    modifiedAt: new Date(modified),
+  });
+  const files = [
+    file(1, true, "2026-01-01", "2026-09-01"),
+    file(2, true, "2026-05-01", "2026-05-01"),
+    file(3, false, "2026-08-01", "2026-08-01"),
+  ];
+  assert.deepEqual(sortFiles(files).map((item) => item.id), [2, 1, 3]);
 });
