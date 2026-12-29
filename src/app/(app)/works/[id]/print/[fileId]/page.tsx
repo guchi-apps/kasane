@@ -58,10 +58,11 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
     );
   }
 
-  const [record, document, blocker] = await Promise.all([
+  const [record, document, blocker, lastPrint] = await Promise.all([
     printerStore.read(),
     filamentStore.read(),
     commandStore.startBlocker(info.filamentType, new Date()),
+    commandStore.lastPrintId(),
   ]);
   const view = buildView(record, new Date());
   const spool = buildViews(document).find((item) => item.active);
@@ -110,7 +111,7 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
               残量が足りない見込みです。途中でフィラメントが無くなるかもしれません。
             </p>
           )}
-          <PrintForm fileId={file.id} md5={info.md5} blocker={blocker} />
+          <PrintForm fileId={file.id} md5={info.md5} lastPrint={lastPrint} blocker={blocker} />
         </div>
       </div>
     </>

@@ -909,6 +909,30 @@ class CommandRunnerTest(unittest.TestCase):
             _, link = self.run_command(command, api=api, poll=True)
             self.assertEqual(link.sent, sent)
 
+    def test_does_not_stop_after_the_status_went_silent_while_connected(self):
+        key = self.printing(percent=50)
+        last = self.monitor.last_message_at.timestamp()
+        self.monitor._now = lambda: last + 61
+        api, link = self.run_command(self.command(kind="stop", print_key=key))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+        # 受信が戻っても、途切れているあいだに次の印刷へ変わったかもしれないので、前の番号は使わない
+        self.monitor.handle_message(_message(nozzle_temper=200))
+        after = self.monitor.print_key
+        self.assertNotEqual(after, key)
+        _, link = self.run_command(self.command(id=2, kind="stop", print_key=key))
+        self.assertEqual(link.sent, [])
+        _, link = self.run_command(self.command(id=3, kind="stop", print_key=after))
+        self.assertEqual(link.sent, ["stop"])
+
+    def test_keeps_the_print_key_over_a_short_silence(self):
+        key = self.printing(percent=50)
+        last = self.monitor.last_message_at.timestamp()
+        self.monitor._now = lambda: last + 60
+        _, link = self.run_command(self.command(kind="stop", print_key=key))
+        self.assertEqual(link.sent, ["stop"])
+        self.assertEqual(self.printing(percent=51), key)
+
     def test_does_not_stop_without_a_print_key(self):
         self.printing()
         _, link = self.run_command(self.command(kind="stop"))

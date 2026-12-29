@@ -42,15 +42,26 @@ export function createCommandStore(
     return command && { ...command, phase: commandPhase(command, now) as CommandPhase };
   }
 
+  /** プリンターの印刷の、いちばん新しい記録の番号（無ければ 0）。新しい印刷が始まると変わる */
+  async function lastPrintId(db: Pick<PrismaClient, "print"> = prisma): Promise<number> {
+    const { _max } = await db.print.aggregate({ where: { manual: false }, _max: { id: true } });
+    return _max.id ?? 0;
+  }
+
   return {
     startBlocker,
     latest,
+    lastPrintId: () => lastPrintId(),
 
-    async createStart(request: StartRequest, now = new Date()) {
+    /** `confirmedPrint` は、プレートが空だと確かめたときの `lastPrintId()`。そのあとに印刷があれば出さない */
+    async createStart(request: StartRequest, confirmedPrint: number, now = new Date()) {
       const blocker = await startBlocker(request.material, now);
       if (blocker) throw new CommandError(blocker);
       // 同時に2回押しても1件になるように、在庫と同じ行ロックの中で確かめて作る
       return filament.update(async (_document, tx) => {
+        if ((await lastPrintId(tx)) !== confirmedPrint) {
+          throw new CommandError("確かめたあとに別の印刷がありました。プレートが空か、もう一度確かめてください");
+        }
         const previous = await tx.printCommand.findFirst({ where: { kind: "start" }, orderBy: { id: "desc" } });
         if (previous && isInFlight(commandPhase(previous, now))) {
           throw new CommandError("前の開始の指示が終わっていません");
@@ -125,8 +136,13 @@ export function createCommandStore(
       if (!command || command.kind !== "start" || command.status !== "claimed") {
         return { ok: false, reason: "指示は取り消されています" };
       }
+      const printed = await prisma.print.count({ where: { manual: false, startedAt: { gte: command.createdAt } } });
       const blocker =
-        now >= command.expiresAt ? "指示の期限（2分）が過ぎました" : await startBlocker(command.material, now);
+        now >= command.expiresAt
+          ? "指示の期限（2分）が過ぎました"
+          : printed > 0
+            ? "指示のあとに別の印刷がありました。プレートを確かめてください"
+            : await startBlocker(command.material, now);
       const { count } = await prisma.printCommand.updateMany({
         where: { id, status: "claimed" },
         data: blocker ? { status: "failed", message: blocker } : { status: "sending" },

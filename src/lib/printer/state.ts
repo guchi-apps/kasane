@@ -356,17 +356,24 @@ export function applyPost(previous: PrinterRecord | null, post: PrinterPost, now
   let snapshot = previous?.snapshot ?? null;
   let lastMessageAt = previous?.lastMessageAt ?? null;
   let before: Snapshot | null = null;
+  let continuous = false;
 
   if (report) {
     const parsed = typeof post.lastMessageAt === "string" ? Date.parse(post.lastMessageAt) : NaN;
     const observedAt = Number.isNaN(parsed) ? now : new Date(parsed);
+    // プリンターとの接続や受信が途切れているあいだに、次の印刷が始まって終わることがある
+    continuous =
+      previous !== null &&
+      previous.connected &&
+      previous.lastMessageAt !== null &&
+      observedAt.getTime() - Date.parse(previous.lastMessageAt) <= STALE_SECONDS * 1000;
     lastMessageAt = formatJst(observedAt);
     snapshot = buildSnapshot(report, observedAt, post.jobFilament, post.printKey);
     if (!gap) before = previous?.snapshot ?? null;
   }
 
   // 直前まで動いていた印刷の終わりだけを残す。受信が途切れたあとは、どの印刷の終わりか分からない
-  const endedKey = before && isActive(before.state) ? before.job.printKey : null;
+  const endedKey = continuous && before && isActive(before.state) ? before.job.printKey : null;
   const ended =
     endedKey && (snapshot?.state === "finished" || snapshot?.state === "failed")
       ? { printKey: endedKey, state: snapshot.state }

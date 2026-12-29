@@ -116,10 +116,10 @@ THREEMF_DIRECTORIES = ("/cache", "")
 STALE_SECONDS = 180
 #: 指示を取りに行く間隔
 COMMAND_POLL_INTERVAL = 5
-#: 開始してよい `gcode_state`。FAILED は画面で「取り出した」を押したときだけサーバーが通す
-#: 接続が切れていた時間がこれ以内で進捗が戻っていなければ、同じ印刷が続いているとみなす。
+#: 接続か状態の受信が途切れていた時間がこれ以内で進捗が戻っていなければ、同じ印刷が続いているとみなす。
 #: 印刷が入れ替わるには、準備（加熱など）を終えて元の進捗を超える必要があり、この時間では起きない
 SAME_PRINT_GAP_SECONDS = 60
+#: 開始してよい `gcode_state`。FAILED は画面で「取り出した」を押したときだけサーバーが通す
 READY_GCODE_STATES = frozenset({"IDLE", "FINISH", "FAILED"})
 STOPPABLE_GCODE_STATES = ACTIVE_GCODE_STATES
 #: `printer_model_id`（A1 mini）
@@ -446,10 +446,14 @@ class BambuMonitor:
         return None
 
     def is_printing(self, print_key: str) -> bool:
-        """指定した印刷がいま動いているか。接続し直して全状態を受け取るまでは、分からないので False。"""
+        """指定した印刷がいま動いているか。接続し直して全状態を受け取るまでと、状態の受信が
+        途切れているあいだは、次の印刷に変わっていても気づけないので False。
+        """
         with self._lock:
             return (
                 self.full_received
+                and self.last_message_at is not None
+                and self._now() - self.last_message_at.timestamp() <= SAME_PRINT_GAP_SECONDS
                 and self.report.get("gcode_state") in STOPPABLE_GCODE_STATES
                 and bool(print_key)
                 and self.print_key == print_key
@@ -583,8 +587,14 @@ class BambuMonitor:
             )
 
         with self._lock:
+            now = self._now()
+            last = self.last_message_at.timestamp() if self.last_message_at else None
+            # 接続したまま受信だけが途切れたときも、再接続と同じように同じ印刷かを確かめ直す
+            if last is not None and now - last > SAME_PRINT_GAP_SECONDS and not self._print_unverified:
+                self._print_unverified = True
+                self._lost_at = last
             self.report = merge_report(self.report, update)
-            self.last_message_at = datetime.datetime.now(JST)
+            self.last_message_at = datetime.datetime.fromtimestamp(now, JST)
             if len(update) >= FULL_REPORT_MIN_KEYS and not self.full_received:
                 self.full_received = True
                 missing = [key for key in EXPECTED_KEYS if key not in self.report]

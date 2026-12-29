@@ -302,8 +302,8 @@ const later = (seconds: number) => new Date(clock + seconds * 1000);
 test("指示は1回だけ渡り、二重の開始は作れない", options, async () => {
   const { commands, request } = await idle();
   const results = await Promise.allSettled([
-    commands.createStart(request, later(0)),
-    commands.createStart(request, later(0)),
+    commands.createStart(request, 0, later(0)),
+    commands.createStart(request, 0, later(0)),
   ]);
   assert.equal(results.filter((item) => item.status === "fulfilled").length, 1);
   const claimed = await Promise.all([commands.claim(later(1)), commands.claim(later(1))]);
@@ -313,24 +313,24 @@ test("指示は1回だけ渡り、二重の開始は作れない", options, asyn
 
 test("期限を過ぎた指示は渡さず、開始も許可しない", options, async () => {
   const { commands, request } = await idle();
-  await commands.createStart(request, later(0));
+  await commands.createStart(request, 0, later(0));
   assert.equal(await commands.claim(later(120)), null);
   assert.equal((await commands.latest("start", later(120)))?.phase, "expired");
 
   await send("IDLE", 0, { jobKey: null });
-  const second = await commands.createStart(request, later(120));
+  const second = await commands.createStart(request, 0, later(120));
   assert.ok(await commands.claim(later(121)));
   assert.deepEqual(await commands.go(second.id, later(240)), { ok: false, reason: "指示の期限（2分）が過ぎました" });
 });
 
 test("取り消した指示と、状態が分からなくなった指示は開始を許可しない", options, async () => {
   const { commands, request } = await idle();
-  const first = await commands.createStart(request, later(0));
+  const first = await commands.createStart(request, 0, later(0));
   assert.ok(await commands.claim(later(1)));
   assert.equal(await commands.cancel(first.id), true);
   assert.equal((await commands.go(first.id, later(2))).ok, false);
 
-  const second = await commands.createStart(request, later(3));
+  const second = await commands.createStart(request, 0, later(3));
   assert.ok(await commands.claim(later(4)));
   await printer!.ingest({ connected: false }, later(5));
   assert.equal((await commands.go(second.id, later(6))).ok, false);
@@ -338,7 +338,7 @@ test("取り消した指示と、状態が分からなくなった指示は開�
 
 test("アプリから始めた印刷は指示のファイルに結び、使用量を1回だけ引く", options, async () => {
   const { commands, request, file } = await idle();
-  const command = await commands.createStart(request, later(0));
+  const command = await commands.createStart(request, 0, later(0));
   await commands.claim(later(1));
   assert.deepEqual(await commands.go(command.id, later(2)), { ok: true });
   assert.equal(await commands.result(command.id, "sent", null, later(3)), true);
@@ -457,7 +457,7 @@ for (const reported of [true, false]) {
     const limit = reported ? 122 : 240;
     for (const [seconds, phase] of [[limit - 1, "done"], [limit, "needs_check"]] as const) {
       const { commands, request, file } = await idle();
-      const start = await commands.createStart(request, later(0));
+      const start = await commands.createStart(request, 0, later(0));
       await commands.claim(later(1));
       assert.deepEqual(await commands.go(start.id, later(1)), { ok: true });
       if (reported) await commands.result(start.id, "sent", null, later(2));
@@ -476,3 +476,24 @@ for (const reported of [true, false]) {
     }
   });
 }
+
+test("プレートを確かめたあとや指示のあとに別の印刷があれば、開始しない", options, async () => {
+  const { commands, request } = await idle();
+  const confirmed = await commands.lastPrintId();
+  await send("RUNNING", 50);
+  await send("FINISH", 100);
+  await assert.rejects(commands.createStart(request, confirmed, later(0)), /別の印刷がありました/);
+  await assert.rejects(commands.createStart(request, Number.NaN, later(0)), /別の印刷がありました/);
+  // 確かめ直せば出せる。手で登録した記録は数えない
+  const latest = await commands.lastPrintId();
+  await prisma!.print.create({
+    data: { jobName: "手の記録", status: "finished", startedAt: later(0), endedAt: later(0), manual: true },
+  });
+  const start = await commands.createStart(request, latest, later(0));
+  await commands.claim(later(1));
+  await send("RUNNING", 50, { jobKey: "benchy@2", seconds: 20 });
+  await send("FINISH", 100, { jobKey: "benchy@2", seconds: 20 });
+  const result = await commands.go(start.id, later(1));
+  assert.equal(result.ok, false);
+  assert.match(result.ok ? "" : result.reason, /別の印刷がありました/);
+});

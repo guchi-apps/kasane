@@ -57,13 +57,16 @@ export async function startPrint(fileId: number, _previous: string | null, form:
     const info = await loadPrintInfo(file);
     // 確認画面を開いたあとに中身が変わっていたら、見ていない内容は印刷しない
     if (form.get("md5") !== info.md5) return "ファイルが変わりました。内容を確かめ直してください";
-    await commandStore.createStart({
-      fileId,
-      jobName: name.jobName,
-      md5: info.md5,
-      size: BigInt(info.size),
-      material: info.filamentType,
-    });
+    await commandStore.createStart(
+      {
+        fileId,
+        jobName: name.jobName,
+        md5: info.md5,
+        size: BigInt(info.size),
+        material: info.filamentType,
+      },
+      Number(form.get("lastPrint") ?? NaN),
+    );
   } catch (error) {
     return failureMessage(error);
   }
