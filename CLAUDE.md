@@ -212,10 +212,17 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新
 
 `claude-review-develop.yml` … `develop`宛PRのリスク判定・自動レビュー・自動マージ（上記）。
 
-自動修復系（`claude-ci-fix.yml`・`claude-conflict-resolve.yml`・`claude-pr-repair.yml`・
-`claude-review-fix.yml`・`deploy-retry.yml`）はまだ置かれていない。issue-deckの画面
-（設定＞フリート運用）は、設定の写し元になるcaller（`claude-issue-dispatch.yml`か既存の修復系）が
-sekisoに無いため、**現状では配れない**（guchi-apps/issue-deck#6578）。
+自動修復系はissue-deckの雛形（`.github/templates/callers/`）から手で置いた（#45）。
+
+- `claude-ci-fix.yml` … `develop`宛PRのCI失敗を直す
+- `claude-conflict-resolve.yml` … `develop`宛PRのコンフリクトを解く
+- `claude-review-fix.yml` … 自動レビューの「要修正」の指摘を直す
+- `claude-pr-repair.yml` … バージョンbump PR・リリースPRのCI失敗やコンフリクトを直す（画面のボタンから）
+- `deploy-retry.yml` … 本番デプロイの一時的な失敗を1回だけ再実行する
+
+`claude-*`の4本の`with:`の`build-env`は、`ci.yml`のBuildステップのプレースホルダーと揃える。
+`CI`・`Deploy to Production`・`Claude Code Review (develop向けPR)`の名前は
+`workflow_run`が購読しているので、変えるときは購読側も直す。
 
 **callerに書ける`with:`は、参照しているタグ時点の再利用ワークフローが持つ入力だけ。**
 宣言されていない入力を渡すとワークフローの読み込み自体が失敗する。
