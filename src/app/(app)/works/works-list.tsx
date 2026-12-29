@@ -2,15 +2,25 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { filterWorks, NO_CATEGORY, type ListWork, type PrintFilter } from "@/lib/works/catalog";
+import {
+  filterWorks,
+  NO_CATEGORY,
+  sortWorks,
+  type ListWork,
+  type PrintFilter,
+  type WorkSort,
+} from "@/lib/works/catalog";
+import { isHidden, KEEPS, type Keep } from "@/lib/works/keep";
 import { IntentLink } from "../link-pending";
 import { saveListQuery, takeListReturn } from "./list-link";
 import { stopDrawing, type DrawJob } from "./render-queue";
-import { VIEW_COOKIE, type WorksView } from "./view";
+import { SORT_COOKIE, VIEW_COOKIE, type WorksView } from "./view";
 import { WorkThumbnail } from "./work-thumbnail";
 
 export type WorkCard = ListWork & {
   id: number;
+  /** 仕分け。null は未整理 */
+  keep: Keep | null;
   thumbnail: string | null;
   /** 画像が無い・古いときに、ブラウザで描くファイル。描けなければ null */
   draw: (DrawJob & { redraw: boolean }) | null;
@@ -18,6 +28,12 @@ export type WorkCard = ListWork & {
   lastPrinted: string | null;
   printCount: number;
   updated: string | null;
+  /** 現存するファイルの作成日のうち最も新しいもの */
+  createdAt: number | null;
+  created: string | null;
+  newest: boolean;
+  /** 同じセットの作品数。セットに入っていなければ 0 */
+  setSize: number;
 };
 
 const VIEWS: [WorksView, string][] = [
@@ -31,12 +47,14 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-const readView = (): WorksView =>
-  document.cookie.split("; ").includes(`${VIEW_COOKIE}=list`) ? "list" : "grid";
-const saveView = (view: WorksView) => {
-  document.cookie = `${VIEW_COOKIE}=${view}; path=/; max-age=31536000; samesite=lax`;
+const hasCookie = (name: string, value: string) => document.cookie.split("; ").includes(`${name}=${value}`);
+const readView = (): WorksView => (hasCookie(VIEW_COOKIE, "list") ? "list" : "grid");
+const readSort = (): WorkSort => (hasCookie(SORT_COOKIE, "name") ? "name" : "created");
+const saveCookie = (name: string, value: string) => {
+  document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
   for (const listener of listeners) listener();
 };
+const saveView = (view: WorksView) => saveCookie(VIEW_COOKIE, view);
 
 const PRINT_FILTERS: [PrintFilter, string][] = [
   ["all", "すべて"],
@@ -50,8 +68,18 @@ const Printed = ({ printed }: { printed: boolean }) => (
   </span>
 );
 
+const NewTag = () => (
+  <span className="rounded-md bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">最新</span>
+);
+
+/** 隠している作品を出したときだけ、分類の後ろに仕分けを添える */
+const categoryOf = (work: WorkCard) =>
+  [work.category || NO_CATEGORY, isHidden(work.keep) && KEEPS.find(([keep]) => keep === work.keep)?.[1]]
+    .filter(Boolean)
+    .join("・");
+
 // 見出し行と各行で列を揃える。広い画面だけで使う
-const COLUMNS = "lg:grid-cols-[3.5rem_minmax(0,1fr)_10rem_6rem_4rem_6rem_6rem]";
+const COLUMNS = "lg:grid-cols-[3.5rem_minmax(0,1fr)_9rem_5rem_6rem_3.5rem_6rem_5.5rem]";
 
 function WorkRow({ work }: { work: WorkCard }) {
   const count = work.printCount ? `${work.printCount}回` : "—";
@@ -65,16 +93,24 @@ function WorkRow({ work }: { work: WorkCard }) {
       >
         <WorkThumbnail thumbnail={work.thumbnail} draw={work.draw} className="size-14 overflow-hidden rounded-md" compact />
         <div className="min-w-0">
-          <p className="truncate font-bold">{work.name}</p>
-          <p className="truncate text-xs text-slate-600 lg:hidden">
-            {work.category || NO_CATEGORY}・更新 {work.updated ?? "—"}
+          <p className="flex items-center gap-1.5">
+            <span className="truncate font-bold">{work.name}</span>
+            {work.newest && <NewTag />}
           </p>
+          <p className="truncate text-xs text-slate-600 lg:hidden">
+            {categoryOf(work)}・作成 {work.created ?? "—"}
+          </p>
+          {work.setSize > 0 && <p className="text-xs text-slate-600">⧉ セット {work.setSize}点</p>}
         </div>
         <div className="text-right text-xs text-slate-600 lg:hidden">
           <Printed printed={work.printed} />
           <p>{work.printCount ? `${lastPrinted}・${count}` : "記録なし"}</p>
         </div>
-        <span className="hidden truncate text-slate-600 lg:block">{work.category || NO_CATEGORY}</span>
+        <span className="hidden truncate text-slate-600 lg:block">{categoryOf(work)}</span>
+        <span className="hidden lg:block">
+          <span className="sr-only">作成日 </span>
+          {work.created ?? "—"}
+        </span>
         <span className="hidden lg:block">
           <span className="sr-only">最後の印刷 </span>
           {lastPrinted}
@@ -100,14 +136,28 @@ const chip = (on: boolean) =>
     on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white"
   }`;
 
-export function WorksList({ works, initialView }: { works: WorkCard[]; initialView: WorksView }) {
+export function WorksList({
+  works,
+  initialView,
+  initialSort,
+}: {
+  works: WorkCard[];
+  initialView: WorksView;
+  initialSort: WorkSort;
+}) {
   const view = useSyncExternalStore(subscribe, readView, () => initialView);
+  const sort = useSyncExternalStore(subscribe, readSort, () => initialSort);
   // 絞り込みはURLに持つ。詳細から「戻る」で同じ状態になる
   const params = useSearchParams();
   // 入力欄の値はURLの反映を待たない。待つと日本語入力の途中で文字が崩れる
   const [query, setQuery] = useState(params.get("q") ?? "");
   const category = params.get("category");
   const print = PRINT_FILTERS.find(([value]) => value === params.get("print"))?.[0] ?? "all";
+
+  const showHidden = params.get("all") === "1";
+  const hiddenCount = works.filter((work) => isHidden(work.keep)).length;
+  const unsorted = works.filter((work) => work.keep === null).length;
+  const listed = showHidden ? works : works.filter((work) => !isHidden(work.keep));
 
   // 詳細の「‹ 作品一覧」が同じ条件へ戻れるように覚える
   useEffect(() => saveListQuery(params.toString()), [params]);
@@ -126,16 +176,35 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
   };
 
   const counts = new Map<string, number>();
-  for (const work of works) counts.set(work.category, (counts.get(work.category) ?? 0) + 1);
+  for (const work of listed) counts.set(work.category, (counts.get(work.category) ?? 0) + 1);
   const categories = [...counts].sort(([a], [b]) => a.localeCompare(b, "ja"));
-  const shown = filterWorks(works, { query, category, print });
+  const shown = sortWorks(filterWorks(listed, { query, category, print }), sort);
   // ホームを離れたら、描いている途中の読み込みをやめる
   useEffect(() => stopDrawing, []);
 
   return (
     <>
-      <div ref={top} className="mt-6 flex scroll-mt-12 items-center justify-between gap-2">
-        <h2 className="text-xl font-bold">作品</h2>
+      <div ref={top} className="mt-6 flex scroll-mt-12 flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h2 className="text-xl font-bold">作品</h2>
+          {works.length > 0 && (
+            <IntentLink href="/works/tidy" className="py-1 text-sm text-blue-700 underline">
+              整理する{unsorted > 0 && `（未整理 ${unsorted}）`}
+            </IntentLink>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-sm text-slate-600">
+          並び順
+          <select
+            value={sort}
+            onChange={(event) => saveCookie(SORT_COOKIE, event.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-900"
+          >
+            <option value="created">作成日が新しい順</option>
+            <option value="name">名前順</option>
+          </select>
+        </label>
         <div role="group" aria-label="表示の形" className="flex overflow-hidden rounded-lg border border-slate-300 bg-white text-sm">
           {VIEWS.map(([value, text]) => (
             <button
@@ -148,6 +217,7 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
               {text}
             </button>
           ))}
+        </div>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -162,7 +232,7 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
           aria-label="作品を検索"
           className="h-11 min-w-48 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base"
         />
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {PRINT_FILTERS.map(([value, text]) => (
             <button
               key={value}
@@ -174,11 +244,21 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
               {text}
             </button>
           ))}
+          {(hiddenCount > 0 || showHidden) && (
+            <button
+              type="button"
+              aria-pressed={showHidden}
+              className={chip(showHidden)}
+              onClick={() => set("all", showHidden ? null : "1")}
+            >
+              しまった作品も出す <span className="text-xs opacity-70">{hiddenCount}</span>
+            </button>
+          )}
         </div>
       </div>
       <div className="-mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-1">
         <button type="button" aria-pressed={category === null} className={chip(category === null)} onClick={() => set("category", null)}>
-          全分類 <span className="text-xs opacity-70">{works.length}</span>
+          全分類 <span className="text-xs opacity-70">{listed.length}</span>
         </button>
         {categories.map(([name, count]) => (
           <button
@@ -205,6 +285,7 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
             <span />
             <span>作品名</span>
             <span>分類</span>
+            <span>作成日</span>
             <span>最後の印刷</span>
             <span>回数</span>
             <span>ファイル更新</span>
@@ -221,11 +302,24 @@ export function WorksList({ works, initialView }: { works: WorkCard[]; initialVi
           {shown.map((work) => (
             <li key={work.id} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
               <IntentLink href={`/works/${work.id}`} place="cover" className="relative block">
-                <WorkThumbnail thumbnail={work.thumbnail} draw={work.draw} className="aspect-square" />
+                <div className="relative">
+                  <WorkThumbnail thumbnail={work.thumbnail} draw={work.draw} className="aspect-square" />
+                  {work.newest && (
+                    <span className="absolute top-2 left-2">
+                      <NewTag />
+                    </span>
+                  )}
+                  {work.setSize > 0 && (
+                    <span className="absolute right-2 bottom-2 rounded-md bg-white px-2 py-0.5 text-xs font-bold">
+                      ⧉ セット {work.setSize}点
+                    </span>
+                  )}
+                </div>
                 <div className="px-2.5 py-2">
                   <p className="truncate text-sm font-bold">{work.name}</p>
+                  <p className="truncate text-xs text-slate-600">{categoryOf(work)}</p>
                   <p className="flex justify-between gap-2 text-xs text-slate-600">
-                    <span className="truncate">{work.category || NO_CATEGORY}</span>
+                    <span className="truncate">作成 {work.created ?? "—"}</span>
                     <Printed printed={work.printed} />
                   </p>
                 </div>

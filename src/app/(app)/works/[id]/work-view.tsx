@@ -1,11 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { ModelViewer } from "@/components/model-viewer";
 import { NO_CATEGORY, VIEWABLE_TYPES, type WorkFields } from "@/lib/works/catalog";
+import type { Keep } from "@/lib/works/keep";
+import { IntentLink } from "../../link-pending";
+import { KeepButtons } from "../keep-buttons";
 import { mergeWork, updateWork, type ActionState } from "./actions";
+import { LinkPending } from "../../link-pending";
 import { PhotoGallery, type WorkPhoto } from "./photo-gallery";
 import { RegisterPrint } from "./register-print";
+import { SetPanel, type Part } from "./set-panel";
 
 export type FileRow = {
   id: number;
@@ -14,6 +20,8 @@ export type FileRow = {
   size: number;
   detail: string;
   present: boolean;
+  /** スライス済みの `.gcode.3mf`。「印刷する」を出す */
+  printable: boolean;
 };
 
 const INPUT = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base";
@@ -200,17 +208,22 @@ function MergeForm({
 export function WorkView({
   workId,
   work,
+  keep,
   files,
   initialFileId,
   thumbnailUrl,
   categories,
   others,
   photos,
+  printed,
   lastPrinted,
   today,
+  parts,
+  candidates,
 }: {
   workId: number;
   work: WorkFields;
+  keep: Keep | null;
   files: FileRow[];
   initialFileId: number | null;
   /** initialFileIdのファイルを描いた画像の送り先。要らなければ null */
@@ -218,23 +231,35 @@ export function WorkView({
   categories: string[];
   others: { id: number; label: string }[];
   photos: WorkPhoto[];
+  /** 見出しの表示。編集欄のチェック（`work.printed`）とは別で、完了した記録があっても true */
+  printed: boolean;
   /** 最後に刷り終えた日（`YYYY-MM-DD`）。記録が無ければ null */
   lastPrinted: string | null;
   today: string;
+  parts: Part[];
+  candidates: Part[];
 }) {
   const [selectedId, setSelectedId] = useState(initialFileId);
   const [panel, setPanel] = useState<"edit" | "merge" | "print" | null>(null);
   // 統合などで選んでいたファイルが無くなった場合は、最初の候補に戻す
   const selected = files.find((file) => file.id === selectedId) ?? files.find((file) => file.id === initialFileId);
   const close = () => setPanel(null);
+  // files はサーバーで作成日の新しい順（ドライブに無いものは後ろ）に並べてある
+  const newestId = files[0]?.present ? files[0].id : null;
+  const [byName, setByName] = useState(false);
+  const listed = byName
+    ? [...files].sort(
+        (a, b) => Number(b.present) - Number(a.present) || a.name.localeCompare(b.name, "ja", { numeric: true }),
+      )
+    : files;
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="min-w-0 text-xl font-bold break-words">{work.name}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={work.printed ? "text-sm font-bold text-teal-700" : "text-sm text-slate-600"}>
-            {work.printed ? "✓ 印刷済み" : "未印刷"}
+          <span className={printed ? "text-sm font-bold text-teal-700" : "text-sm text-slate-600"}>
+            {printed ? "✓ 印刷済み" : "未印刷"}
           </span>
           {lastPrinted && <span className="text-xs text-slate-600">最後の印刷 {lastPrinted}</span>}
           <button type="button" className={BUTTON} onClick={() => setPanel(panel === "edit" ? null : "edit")}>
@@ -244,6 +269,15 @@ export function WorkView({
             統合
           </button>
         </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <KeepButtons workId={workId} name={work.name} keep={keep} />
+        {keep === "discard" && (
+          <IntentLink href="/works/tidy?keep=discard" className="text-sm text-blue-700 underline">
+            ドライブから消すファイルを見る
+          </IntentLink>
+        )}
       </div>
 
       <div className="mt-3 grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -268,6 +302,7 @@ export function WorkView({
         </div>
 
         <div className="min-w-0 space-y-3">
+          <SetPanel key={workId} workId={workId} parts={parts} candidates={candidates} />
           {panel === "edit" ? (
             <EditForm workId={workId} work={work} categories={categories} close={close} />
           ) : (
@@ -286,9 +321,29 @@ export function WorkView({
             </>
           )}
           <section className={PANEL}>
-            <h2 className="text-sm font-bold">ファイル</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">ファイル</h2>
+              <div role="group" aria-label="ファイルの並び順" className="flex overflow-hidden rounded-lg border border-slate-300 text-xs">
+                {(
+                  [
+                    [false, "作成日順"],
+                    [true, "ファイル名順"],
+                  ] as const
+                ).map(([value, text]) => (
+                  <button
+                    key={text}
+                    type="button"
+                    aria-pressed={byName === value}
+                    className={`px-2.5 py-1.5 ${byName === value ? "bg-slate-900 text-white" : ""}`}
+                    onClick={() => setByName(value)}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
             <ul className="mt-2 divide-y divide-slate-200">
-              {files.map((file) => {
+              {listed.map((file) => {
                 const viewable = VIEWABLE_TYPES.includes(file.type);
                 return (
                   <li
@@ -296,7 +351,12 @@ export function WorkView({
                     className={`-mx-4 flex items-center justify-between gap-2 px-4 py-2 ${file.id === selected?.id ? "bg-amber-50" : ""}`}
                   >
                     <div className="min-w-0">
-                      <p className="font-mono text-sm break-all">{file.name}</p>
+                      <p className="font-mono text-sm break-all">
+                        {file.name}
+                        {file.id === newestId && (
+                          <span className="ml-2 rounded-md bg-amber-400 px-1.5 py-0.5 font-sans text-xs font-bold">最新</span>
+                        )}
+                      </p>
                       <p className="text-xs text-slate-600">
                         {file.present ? file.detail : "ドライブに見つかりません"}
                         {file.present && !viewable && "・表示できない形式"}
@@ -304,6 +364,12 @@ export function WorkView({
                     </div>
                     {file.present && (
                       <div className="flex shrink-0 gap-1.5">
+                        {file.printable && (
+                          <Link href={`/works/${workId}/print/${file.id}`} className={PRIMARY}>
+                            印刷する
+                            <LinkPending />
+                          </Link>
+                        )}
                         {viewable && file.id !== selected?.id && (
                           <button type="button" className={BUTTON} onClick={() => setSelectedId(file.id)}>
                             表示

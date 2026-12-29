@@ -70,7 +70,8 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **ログアウト**: `src/lib/auth-signout.ts` の `signOutThisApp()` を使う。引数なしの `signOut()` は、
   同じSupabaseを使う他アプリ・他端末までログアウトさせる
 - **Server Actionをcurlで確かめる**: IDは `.next/**/server-reference-manifest.json` にある。`Next-Action` ヘッダーを
-  付けて画面のURLへmultipartでPOSTし、`0` に引数のJSON（`FormData` は `"$K1"`）、中身は `_1_<項目名>` で送る
+  付けて画面のURLへmultipartでPOSTし、`0` に引数のJSON（`FormData` は `"$K1"`）、中身は `_1_<項目名>` で送る。
+  `_1_` の項目は `0` より**先に**並べる（後ろに置くと、エラーにならず `FormData` が空になる）
 - **開発用ログイン**: `POST /api/dev/login`（`src/lib/dev-login.ts`）。`NODE_ENV=production` または
   `CI_LOGIN_BYPASS_SECRET` が空なら404。手順はREADMEの「開発」
 - **ログイン後の画面**は `src/app/(app)/` に置く。`layout.tsx` の `dynamic = "force-dynamic"` は外さない。
@@ -99,8 +100,15 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   含むので、判定に使わない）。
   `work_thumbnails.sourceKey` は元ファイルの印と一致するとは限らない（画像の無い3MFの代わりにSTLを描くと
   `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う。
-  一覧の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（プリンターの記録は `printed` を
-  立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
+  一覧と詳細の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（`isPrinted()`。
+  プリンターの記録は `printed` を立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
+- **作成日と部品セット**: 作成日はドライブの `createdTime`（`files.driveCreatedAt`。上書き保存では変わらない）で、
+  未取得なら `createdAtOf()` が更新日で代用する。`pickThumbnailSource()` は更新日のまま（表示する版の選び方は別）。
+  部品セットは `works.setKey` が同じ作品の組（1作品1セット。ファイルは移さない）。作品を消す・移す処理を足したら、
+  残り1点のセットを `dissolveLonely()` で解消する（`src/lib/works/sets.ts`）
+- **作品の仕分け**（`works.keep`・`/works/tidy`）: 使う・しまう・消す。ドライブのファイルは変えず、消すのは利用者が
+  ドライブで行う。3Dデータの置き場所と残し方の判断は [docs/storage.md](docs/storage.md)。作品を一覧に出す画面を
+  足したら、`isHidden()` の作品をふだんは出さない
 - **worktreeごとの開発用DB**: `sudo` が使えないときは `.env.local` のDB名を `app_sekiso_…` に変え、開発用ユーザーで
   `mysql` から `CREATE DATABASE` してから `pnpm db:migrate:deploy` する（DBが無いままだと `P1010` で失敗する）
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
@@ -112,6 +120,16 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   更新され、止まっていた間の完了を「いま完了した」と扱ってしまうため）
 - **印刷の記録とファイルの結び付け**（`src/lib/printer/match.ts`）: 自動で結ぶのは記録を作るときだけ。
   続きの受信で照合し直すと、画面で選んだ・解除した結果が戻る
+- **印刷の開始・停止**（`src/lib/printer/command*.ts`・`/api/printer/command/*`・収集の `CommandRunner`）: 指示は
+  条件付きの `updateMany` で1回だけ状態を進める。期限（2分）を過ぎた指示は実行せず、開始の直前にサーバーの許可
+  （`go`）を取る。**結果が分からないときに自動で送り直す処理を足さない。** 停止の相手は
+  ジョブ名ではなく `print_key`（収集が印刷1回ごとに付ける番号）で照合する。開始の完了は「開始待ち」のあいだに
+  同じ名前の印刷が始まったときだけ（要確認になった指示は、後の印刷で変えない）。停止の結果は
+  応答や「印刷中でない」ことではなく、その番号の印刷の終わり方（`PrinterRecord.ended`）で決める。途中で止まれば
+  完了、最後まで終われば失敗、分からなければ要確認。画面での確認（停止の相手・
+  プレートが空）は、確認した時点の番号（`printKey`・`lastPrintId()`）を一緒に送り、変わっていれば断る。認証は状態の送信とは別の
+  `PRINTER_COMMAND_TOKEN`。AIDEなど外部に操作の口を作らない。アプリから始めた印刷の使用量は、転送した中身から
+  読む（SDの `/cache` に古い同名ファイルがありうる）
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く
@@ -237,7 +255,6 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新
 
 - `release-flow-version.yml` … 公開（issue-deckの公開画面の「公開する」）の版上げ。ファイル名を変えないこと
 - `issue-labels.yml` … 進捗の状態遷移をイベント駆動で報告する
-- `release-develop-to-main.yml` … バージョンbump PRと develop→main のPR作成
 - `version-tag-check.yml` … バージョンの上げ忘れをmain宛PRで落とす。**消さないこと**——
   初回の`main`マージが作った`vX.Y.Z`タグと同じバージョンのまま2回目のリリースを出すと、
   `deploy.yml`のタグ作成が落ちて本番デプロイが止まる（guchi-apps/issue-deck#2378）

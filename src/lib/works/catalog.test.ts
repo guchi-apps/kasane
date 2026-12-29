@@ -9,8 +9,12 @@ import {
   renderedKeyOf,
   sourceKeyOf,
   filterWorks,
+  isPrinted,
   summarizeFiles,
   mergeFields,
+  createdAtOf,
+  sortFiles,
+  sortWorks,
   parseWorkFields,
   pickThumbnailSource,
   pickViewFile,
@@ -132,6 +136,51 @@ test("リストの値は、全ファイルの印刷をまとめ、現存する�
       { startedAt: day("12-01"), endedAt: day("12-01"), undated: true },
     ] },
   ];
-  assert.deepEqual(summarizeFiles(files), { lastPrintedAt: day("05-02"), printCount: 3, updatedAt: day("03-01") });
-  assert.deepEqual(summarizeFiles([]), { lastPrintedAt: null, printCount: 0, updatedAt: null });
+  assert.deepEqual(summarizeFiles(files), {
+    createdAt: day("03-01"),
+    lastPrintedAt: day("05-02"),
+    printCount: 3,
+    updatedAt: day("03-01"),
+  });
+  assert.deepEqual(summarizeFiles([]), { createdAt: null, lastPrintedAt: null, printCount: 0, updatedAt: null });
+});
+
+test("手のチェックか完了した記録があれば印刷済み", () => {
+  assert.equal(isPrinted(false, 0), false);
+  assert.equal(isPrinted(true, 0), true);
+  assert.equal(isPrinted(false, 1), true);
+});
+
+test("作成日はドライブの作成日時を使い、無ければ更新日で代用する", () => {
+  const modifiedAt = new Date("2026-03-01");
+  const driveCreatedAt = new Date("2026-01-01");
+  assert.equal(createdAtOf({ modifiedAt, driveCreatedAt }), driveCreatedAt);
+  assert.equal(createdAtOf({ modifiedAt, driveCreatedAt: null }), modifiedAt);
+});
+
+test("作品は作成日の新しい順か、名前順に並べる", () => {
+  const works = [
+    { id: 1, name: "箱10", createdAt: 1 },
+    { id: 2, name: "箱2", createdAt: 3 },
+    { id: 3, name: "蓋", createdAt: null },
+  ];
+  assert.deepEqual(sortWorks(works, "created").map((work) => work.id), [2, 1, 3]);
+  assert.deepEqual(sortWorks(works, "name").map((work) => work.id), [3, 2, 1]);
+});
+
+test("ファイルは現存するものを先に、作成日の新しい順に並べる", () => {
+  const file = (id: number, present: boolean, created: string, modified: string) => ({
+    id,
+    type: "stl",
+    md5: null,
+    present,
+    driveCreatedAt: new Date(created),
+    modifiedAt: new Date(modified),
+  });
+  const files = [
+    file(1, true, "2026-01-01", "2026-09-01"),
+    file(2, true, "2026-05-01", "2026-05-01"),
+    file(3, false, "2026-08-01", "2026-08-01"),
+  ];
+  assert.deepEqual(sortFiles(files).map((item) => item.id), [2, 1, 3]);
 });

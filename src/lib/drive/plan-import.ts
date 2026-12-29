@@ -18,6 +18,7 @@ export type DriveEntry = {
   segments: string[];
   md5: string | null;
   size: number;
+  createdAt?: Date | null;
   modifiedAt: Date;
 };
 
@@ -39,6 +40,7 @@ export type ExistingFile = {
   md5: string | null;
   size: number;
   modifiedAt: Date;
+  driveCreatedAt?: Date | null;
   sliced: boolean | null;
   present: boolean;
 };
@@ -51,6 +53,8 @@ export type FileData = {
   md5: string | null;
   size: number;
   modifiedAt: Date;
+  /** ドライブが返さなかったときは項目ごと省き、保存済みの値を消さない */
+  driveCreatedAt?: Date;
   present: true;
 };
 
@@ -62,6 +66,8 @@ export type ImportPlan = {
   updates: { id: number; data: FileData; contentChanged: boolean }[];
   missingIds: number[];
   workUpdates: { id: number; name?: string; category?: string }[];
+  /** ファイルが加わった・ドライブに再び現れた、もとからある作品 */
+  arrivedWorkIds: number[];
   /** スライス済みかを読み直す3MF（driveFileId） */
   sliceChecks: string[];
 };
@@ -147,6 +153,7 @@ export function planImport(
     updates: [],
     missingIds: files.filter((file) => file.present && !used.has(file.id)).map((file) => file.id),
     workUpdates: [],
+    arrivedWorkIds: [],
     sliceChecks: [],
   };
 
@@ -169,9 +176,11 @@ export function planImport(
     md5: entry.md5,
     size: entry.size,
     modifiedAt: entry.modifiedAt,
+    ...(entry.createdAt && { driveCreatedAt: entry.createdAt }),
     present: true,
   });
 
+  const arrived = new Set<number>();
   const fresh: (typeof targets)[number][] = [];
   for (const target of targets) {
     const file = matches.get(target.entry.driveFileId);
@@ -181,13 +190,15 @@ export function planImport(
     }
     const data = toData(target);
     addToWork(file.workId, data.path, true);
+    if (!file.present) arrived.add(file.workId);
     const contentChanged = file.md5 !== data.md5 || file.size !== data.size || file.type !== data.type;
     const changed =
       contentChanged ||
       !file.present ||
       file.driveFileId !== data.driveFileId ||
       file.path !== data.path ||
-      file.modifiedAt.getTime() !== data.modifiedAt.getTime();
+      file.modifiedAt.getTime() !== data.modifiedAt.getTime() ||
+      (data.driveCreatedAt !== undefined && file.driveCreatedAt?.getTime() !== data.driveCreatedAt.getTime());
     if (changed) plan.updates.push({ id: file.id, data, contentChanged });
     if (data.type === "3mf" && (contentChanged || file.sliced === null)) {
       plan.sliceChecks.push(data.driveFileId);
@@ -212,6 +223,7 @@ export function planImport(
     const best = [...(counts.get(key) ?? [])].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
     if (best) {
       addToWork(best[0], data.path, true);
+      arrived.add(best[0]);
       plan.creates.push({ work: { id: best[0] }, data });
     } else {
       if (!newKeys.has(key)) {
@@ -222,6 +234,8 @@ export function planImport(
     }
     if (data.type === "3mf") plan.sliceChecks.push(data.driveFileId);
   }
+
+  plan.arrivedWorkIds = [...arrived];
 
   // 4. 画面で直していない作品名・分類は、ドライブ側の改名・移動に追従する。
   //    現存するファイルで値が割れるとき（一部だけ改名した等）は変えない。

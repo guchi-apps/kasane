@@ -262,3 +262,28 @@ test("AIDE向けの応答は、online のときだけ現在値を返し、造形
   const none = buildReadResponse(null, NOW);
   assert.deepEqual([none.configured, none.connection, none.lastUpdateAt], [false, "no_data", null]);
 });
+
+test("印刷の終わりは、接続と受信が続いていたときだけ、その印刷のものとして残す", () => {
+  const printKey = "a".repeat(32);
+  const send = (previous: PrinterRecord | null, state: string | null, at: number, observed = at) =>
+    applyPost(
+      previous,
+      {
+        connected: state !== null,
+        report: state && report({ gcode_state: state, mc_percent: 50 }),
+        lastMessageAt: after(observed).toISOString(),
+        printKey: state === "RUNNING" ? printKey : null,
+      } as Parameters<typeof applyPost>[1],
+      after(at),
+    ).record;
+  const running = send(null, "RUNNING", 0);
+  assert.deepEqual(send(running, "FAILED", 30).ended, { printKey, state: "failed" });
+  assert.deepEqual(send(running, "FINISH", 30).ended, { printKey, state: "finished" });
+  // 終わったあとの受信でも残る
+  assert.deepEqual(send(send(running, "FAILED", 30), "FAILED", 90).ended, { printKey, state: "failed" });
+  // プリンターとの接続が切れていた
+  assert.equal(send(send(running, null, 30), "FAILED", 60).ended, null);
+  // 接続したまま、プリンターからの受信だけが途切れていた
+  const silent = send(send(running, "RUNNING", 100, 0), "RUNNING", 200, 0);
+  assert.equal(send(silent, "FAILED", 210).ended, null);
+});

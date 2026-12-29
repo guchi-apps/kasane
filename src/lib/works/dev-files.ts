@@ -106,5 +106,13 @@ export function sample3mf(): Buffer {
       ),
     ],
     ["Metadata/plate_1.png", samplePng()],
+    // 印刷の確認画面を手元で出すための、架空のスライス結果
+    ["Metadata/plate_1.gcode", Buffer.from("; sample\n")],
+    [
+      "Metadata/slice_info.config",
+      xml(
+        '<config><plate><metadata key="index" value="1"/><metadata key="printer_model_id" value="N1"/><metadata key="prediction" value="600"/><filament id="1" type="PLA" color="#BCBCBC" used_g="3.2"/></plate></config>',
+      ),
+    ],
   ]);
 }

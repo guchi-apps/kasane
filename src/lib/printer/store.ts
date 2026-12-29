@@ -11,9 +11,18 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { recordAutoUsage, type AutoUsageOutcome } from "../filament/ops.ts";
 import type { createFilamentStore } from "../filament/store.ts";
 import { recordNotices } from "../push/notices.ts";
+import { cleanText } from "../filament/calc.ts";
+import { commandPhase } from "./command.ts";
 import { matchFile } from "./match.ts";
 import { planPrint, type PrintPlan } from "./prints.ts";
-import { applyPost, type PrinterPost, type PrinterRecord, type TransitionEvent } from "./state.ts";
+import {
+  applyPost,
+  isActive,
+  type PrinterPost,
+  type PrinterRecord,
+  type Snapshot,
+  type TransitionEvent,
+} from "./state.ts";
 
 /** 最新の状態を1件だけ持つ `app_settings` のキー */
 const STATE_KEY = "printer_state";
@@ -40,6 +49,38 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
     await db.appSetting.upsert({ where: { key: STATE_KEY }, create: { key: STATE_KEY, value }, update: { value } });
   }
 
+  /**
+   * 受信した状態で指示の結果を確かめる。開始は、開始待ちのあいだに同じ名前の印刷が始まったら完了。
+   * 要確認になった指示は、あとから同じ名前の別の印刷が始まっても変えない。
+   * 開始を確かめた指示のファイルを返す（記録へ結ぶ）。
+   */
+  async function settleStart(tx: Prisma.TransactionClient, snapshot: Snapshot, now: Date) {
+    if (!isActive(snapshot.state)) return null;
+    const open = await tx.printCommand.findMany({ where: { kind: "start", status: { in: ["sending", "sent"] } } });
+    let started: { jobName: string; fileId: number | null } | null = null;
+    for (const command of open) {
+      if (commandPhase(command, now) !== "starting" || cleanText(command.jobName, 255) !== snapshot.job.name) continue;
+      await tx.printCommand.update({ where: { id: command.id }, data: { status: "confirmed" } });
+      started = command;
+    }
+    return started;
+  }
+
+  /**
+   * 停止は、対象の印刷が途中で止まったら完了、最後まで終わったら失敗。プリンターの応答が無かった指示
+   * （unknown）も同じように確かめる。claimed は、まだ送っていないかもしれないので触らない。
+   */
+  async function settleStop(tx: Prisma.TransactionClient, ended: PrinterRecord["ended"]) {
+    if (!ended) return;
+    await tx.printCommand.updateMany({
+      where: { kind: "stop", printKey: ended.printKey, status: { in: ["sent", "unknown"] } },
+      data:
+        ended.state === "failed"
+          ? { status: "confirmed", message: null }
+          : { status: "failed", message: "止まる前に、印刷が最後まで終わりました" },
+    });
+  }
+
   return {
     read: () => load(prisma),
 
@@ -57,6 +98,8 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
           );
         }
         if (!post.report || !record.snapshot) return { events, filament: outcome };
+        const started = await settleStart(tx, record.snapshot, now);
+        await settleStop(tx, record.ended);
 
         const open = await tx.print.findFirst({ where: { status: "printing" }, orderBy: { id: "desc" } });
         const plan: PrintPlan = planPrint(open, before, record.snapshot);
@@ -81,7 +124,11 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
         let print = open && (plan.open?.ended || plan.open?.status === "printing") ? open : null;
         if (plan.create) {
           const files = await tx.workFile.findMany({ where: { present: true }, select: { id: true, path: true } });
-          const fileId = matchFile(plan.create.jobName, files);
+          // アプリから始めた印刷は、名前の照合ではなく指示のファイルへ結ぶ
+          const fileId =
+            started && cleanText(started.jobName, 255) === plan.create.jobName
+              ? started.fileId
+              : matchFile(plan.create.jobName, files);
           print = await tx.print.create({ data: { ...plan.create, fileId, status: "printing", startedAt: now } });
         }
         await recordNotices(tx, {

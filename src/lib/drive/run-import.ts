@@ -1,5 +1,6 @@
 // 取り込みの実行。一覧の取得に失敗した回は、DBを何も変えない。
 import type { PrismaClient } from "@prisma/client";
+import { HIDDEN_KEEPS } from "../works/keep.ts";
 import { createDriveSource, DriveError, readDriveConfig, type DriveSource } from "./client.ts";
 import { planImport } from "./plan-import.ts";
 import { hasPlateGcode, listZipEntries } from "./zip-entries.ts";
@@ -63,6 +64,11 @@ async function importOnce(prisma: PrismaClient, source: DriveSource): Promise<Im
       await tx.workFile.updateMany({
         where: { id: { in: plan.missingIds } },
         data: { present: false },
+      });
+      // 隠している作品にファイルが来たら、気付けるように未整理へ戻す
+      await tx.work.updateMany({
+        where: { id: { in: plan.arrivedWorkIds }, keep: { in: HIDDEN_KEEPS } },
+        data: { keep: null },
       });
       // 読み込みの後に画面で直された項目は上書きしない
       for (const { id, name, category } of plan.workUpdates) {

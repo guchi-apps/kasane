@@ -1,6 +1,8 @@
 // 開発・CI用のダミーデータを投入する。何度実行しても結果は同じ。
 // 業務テーブルを足したIssueで、画面の確認に要るデータをここへ足していく。
+import { createHash } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
+import { sample3mf } from "../src/lib/works/dev-files.ts";
 
 // 接続先がローカルのときだけ動かす。本番DBへ流さないための最後の砦。
 const host = new URL(process.env.DATABASE_URL ?? "mysql://unset").hostname;
@@ -35,6 +37,24 @@ try {
     });
   }
 
+  // 「印刷する」の確認用のスライス済みファイル。md5は開発サーバーが返す中身と揃える
+  const sliced = sample3mf();
+  const slicedData = {
+    workId: work.id,
+    path: "サンプル/サンプルの箱_v2.gcode.3mf",
+    type: "3mf",
+    size: sliced.length,
+    md5: createHash("md5").update(sliced).digest("hex"),
+    modifiedAt: new Date("2026-01-01"),
+    sliced: true,
+    present: true,
+  };
+  await prisma.workFile.upsert({
+    where: { driveFileId: "seed-5" },
+    create: { driveFileId: "seed-5", ...slicedData },
+    update: slicedData,
+  });
+
   // 3D表示と編集・統合の確認用。中身は開発サーバーが作る架空の箱（src/lib/works/dev-files.ts）
   const others = [
     { driveFileId: "seed-3", name: "サンプルのクリップ", category: "サンプル", type: "stl", printed: true },
@@ -60,6 +80,31 @@ try {
       },
     });
   }
+
+  // 作成日の並びと部品セットの確認用（架空）。クリップと部品を1組にする
+  const createdAt = { "seed-1": "2026-07-01", "seed-2": "2026-08-10", "seed-3": "2026-09-20", "seed-4": "2026-09-20" };
+  for (const [driveFileId, date] of Object.entries(createdAt)) {
+    const driveCreatedAt = new Date(`${date}T12:00:00+09:00`);
+    await prisma.workFile.update({ where: { driveFileId }, data: { driveCreatedAt } });
+  }
+  await prisma.work.updateMany({
+    where: { files: { some: { driveFileId: { in: ["seed-3", "seed-4"] } } } },
+    data: { setKey: 1 },
+  });
+
+  // 仕分けの確認用（架空）。組立は未整理のまま残し、部品（seed-4）を消す予定にして注意を出す
+  const sorted = [
+    { driveFileId: "seed-5", name: "サンプルの組立", path: "サンプルの組立.sldasm", type: "sldasm", present: true, keep: null },
+    { driveFileId: "seed-6", name: "サンプルの古いフック", path: "サンプル/サンプルの古いフック.stl", type: "stl", present: false, keep: "discard" },
+    { driveFileId: "seed-7", name: "サンプルの台", path: "サンプル/サンプルの台.stl", type: "stl", present: true, keep: "shelved" },
+  ];
+  for (const { name, keep, ...file } of sorted) {
+    if (await prisma.workFile.findUnique({ where: { driveFileId: file.driveFileId } })) continue;
+    const category = file.path.includes("/") ? "サンプル" : "";
+    const data = { ...file, size: 1024, modifiedAt: new Date("2026-01-01"), sliced: false };
+    await prisma.work.create({ data: { name, category, keep, files: { create: data } } });
+  }
+  await prisma.work.updateMany({ where: { files: { some: { driveFileId: "seed-4" } } }, data: { keep: "discard" } });
 
   // 画面確認用のフィラメント（架空）。使用中・計量あり・残りわずか・使い切りの4つの状態を置く
   const spools = [
@@ -155,6 +200,7 @@ try {
       remainingMinutes: 78,
       estimatedFinishAt: jst(ago(-78)),
       filament: { jobKey: "seed", name: "サンプル ケーブルクリップ", totalGrams: 24.4, filaments: [] },
+      printKey: "0".repeat(32),
     },
     nozzle: { temperature: 219.8, target: 220 },
     bed: { temperature: 55, target: 55 },
