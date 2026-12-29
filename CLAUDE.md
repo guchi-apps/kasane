@@ -93,7 +93,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   Workerへ出せない。一覧は3Dモデルを読まず、`work_thumbnails` の画像を使う。ブラウザが描いた画像の受け付けは
   `acceptsRendered()` で決める（`ensureThumbnail` の `null` は読み取り失敗も含むので、判定に使わない）。
   `work_thumbnails.sourceKey` は元ファイルの印と一致するとは限らない（画像の無い3MFの代わりにSTLを描くと
-  `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う
+  `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う。
+  一覧の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（プリンターの記録は `printed` を
+  立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
   改行を含む鍵はbase64にする
 - **プリンター**: DeskMini の `collector/`（Python。テストは `python3 -m unittest discover -s collector`）が
