@@ -57,7 +57,7 @@ export function FilamentBoard({ spools, today }: { spools: SpoolView[]; today: s
       {error && (
         <p
           role="alert"
-          className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mx-auto max-w-3xl rounded-lg bg-red-700 px-4 py-3 text-sm text-white"
+          className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] max-sm:bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-10 mx-auto max-w-3xl rounded-lg bg-red-700 px-4 py-3 text-sm text-white"
         >
           {error}
           <button type="button" className="ml-3 underline" onClick={() => setError(null)}>
@@ -123,7 +123,7 @@ function SpoolCard({
   const warn = spool.level === "ok" ? "" : "text-amber-700";
 
   return (
-    <section className={`rounded-lg border bg-white p-3 ${spool.active ? "border-slate-900 border-2" : "border-slate-200"}`}>
+    <section className={`rounded-card border-2 bg-white p-3 ${spool.active ? "border-slate-900" : "border-transparent"}`}>
       <div className="flex items-center gap-2">
         <button
           type="button"

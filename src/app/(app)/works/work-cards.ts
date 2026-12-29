@@ -1,4 +1,4 @@
-// 作品のカードに出す値。ホームの一覧と整理の画面で使う。
+// 作品のカードに出す値。作品の一覧と整理の画面で使う。
 import { prisma } from "@/lib/db";
 import { formatDate } from "@/lib/filament/format";
 import {

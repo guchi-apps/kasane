@@ -13,12 +13,12 @@ export default async function FilamentImportPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <p className="text-sm">
-        <Link href="/filament" className="text-slate-600 underline">
-          ← フィラメント
+        <Link href="/printer" className="text-slate-600 hover:underline">
+          ‹ プリンター
           <LinkPending />
         </Link>
       </p>
-      <h1 className="mt-2 text-xl font-bold">クラシオのデータを取り込む</h1>
+      <h1 className="mt-2 page-title">クラシオのデータを取り込む</h1>
       <p className="mt-2 text-sm text-slate-600">
         何度取り込んでも重複しません。取り込むスプールはファイルの内容に置き換わり、
         この画面で足した使用量や計量は消えます。ファイルに無いスプールは変わりません。

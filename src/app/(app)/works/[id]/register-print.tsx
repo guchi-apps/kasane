@@ -84,7 +84,7 @@ export function RegisterPrint({
           <Link href={`/prints/${partial.printId}`} className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white">
             記録を開いて写真を足す
           </Link>
-          <button type="button" onClick={close} className="rounded-lg border border-slate-300 bg-white px-4 py-2">
+          <button type="button" onClick={close} className="rounded-lg btn-soft px-4 py-2">
             閉じる
           </button>
         </div>
@@ -99,7 +99,7 @@ export function RegisterPrint({
         event.preventDefault();
         submit();
       }}
-      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm"
+      className="space-y-3 rounded-card bg-white p-4 text-sm"
     >
       <h2 className="font-bold">印刷を登録</h2>
       <PrintDateInput value={date} onChange={setDate} today={today} />
@@ -177,7 +177,7 @@ export function RegisterPrint({
         <button type="submit" disabled={pending} className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white disabled:opacity-50">
           {pending ? "登録中…" : "登録する"}
         </button>
-        <button type="button" disabled={pending} onClick={close} className="rounded-lg border border-slate-300 bg-white px-4 py-2">
+        <button type="button" disabled={pending} onClick={close} className="rounded-lg btn-soft px-4 py-2">
           やめる
         </button>
       </div>

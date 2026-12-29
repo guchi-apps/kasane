@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { parseFit, parsePrintDate, printDateColumns, parseResult, ResultError, SKIPPED } from "@/lib/results/results";
+import { parsePrintDate, printDateColumns, parseResult, ResultError, SKIPPED } from "@/lib/results/results";
 
 export type ActionState = { error: string | null; done: number };
 
@@ -36,20 +36,6 @@ export async function saveResult(printId: number, previous: ActionState, form: F
 export async function skipResult(printId: number, previous: ActionState) {
   return run(previous, async () => {
     await prisma.print.updateMany({ where: { id: printId, outcome: null }, data: { outcome: SKIPPED } });
-  });
-}
-
-export async function addFit(printId: number, previous: ActionState, form: FormData) {
-  return run(previous, async () => {
-    const fit = parseFit((key) => form.get(key));
-    if (!(await prisma.print.findUnique({ where: { id: printId }, select: { id: true } }))) return { count: 0 };
-    await prisma.printFit.create({ data: { ...fit, printId } });
-  });
-}
-
-export async function deleteFit(fitId: number, previous: ActionState) {
-  return run(previous, async () => {
-    await prisma.printFit.deleteMany({ where: { id: fitId } });
   });
 }
 

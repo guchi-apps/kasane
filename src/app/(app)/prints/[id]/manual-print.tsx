@@ -15,12 +15,12 @@ export function ManualPrint({ printId, date, today }: { printId: number; date: s
   const error = state.error ?? removeError;
 
   const remove = () => {
-    if (!window.confirm("この印刷の記録を削除します。写真とはめ合いの結果も消えます。元に戻せません。")) return;
+    if (!window.confirm("この印刷の記録を削除します。写真も消えます。元に戻せません。")) return;
     start(async () => setRemoveError((await deleteManualPrint(printId, INITIAL)).error));
   };
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4">
+    <section className="rounded-card bg-white p-4">
       <form action={action}>
         <div className="font-bold">
           <PrintDateInput value={value} onChange={setValue} today={today} />
@@ -28,7 +28,7 @@ export function ManualPrint({ printId, date, today }: { printId: number; date: s
         <button
           type="submit"
           disabled={pending || value === date}
-          className="mt-3 h-11 w-full rounded-lg border border-slate-300 bg-white text-sm font-bold disabled:opacity-50"
+          className="mt-3 h-11 w-full rounded-lg btn-soft text-sm font-bold disabled:opacity-50"
         >
           日付を変更する
         </button>

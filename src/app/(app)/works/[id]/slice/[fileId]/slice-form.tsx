@@ -26,7 +26,7 @@ export function SliceForm({ workId, fileId, initial, again, disabled }: Props) {
         const data = new FormData(event.currentTarget);
         startTransition(() => action(data));
       }}
-      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm"
+      className="space-y-3 rounded-card bg-white p-4 text-sm"
     >
       <label className="flex items-center gap-3 py-1">
         <input

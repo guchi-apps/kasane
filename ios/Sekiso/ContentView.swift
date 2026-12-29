@@ -6,7 +6,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // ステータスバーの部分はWebのヘッダーと同じ色で塗る。WebViewはその下から始める
+            // ステータスバーの部分はWebの画面の地と同じ色で塗る。WebViewはその下から始める
             Color("HeaderBand").ignoresSafeArea()
 
             // 下端はWeb側が env(safe-area-inset-bottom) で空ける。キーボードの分は避けたままにする

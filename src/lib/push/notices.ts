@@ -32,7 +32,7 @@ export function planNotices({ print, jobKey, ended, progress, newErrors, now }: 
   errors: NoticeRow[];
 } {
   const scope = !print ? `idle:${now.toISOString()}` : jobKey ? `job:${jobKey}` : `print:${print.id}`;
-  const path = print ? `/prints/${print.id}` : "/";
+  const path = print ? `/prints/${print.id}` : "/printer";
   const stopped = `印刷が停止しました${progress === null ? "" : `（${progress}%）`}`;
   const name = print ? [print.jobName] : [];
   const described = [...name, ...describeErrors(newErrors)].join("・");

@@ -43,8 +43,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: HeaderBand
-        # ヘッダーが濃い色なので、ステータスバーの文字は白
-        UIStatusBarStyle: UIStatusBarStyleLightContent
+        # 画面の地が明るい色なので、ステータスバーの文字は黒
+        UIStatusBarStyle: UIStatusBarStyleDarkContent
         UIViewControllerBasedStatusBarAppearance: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad:

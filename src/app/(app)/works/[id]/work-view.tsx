@@ -27,9 +27,9 @@ export type FileRow = {
 };
 
 const INPUT = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base";
-const BUTTON = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm disabled:opacity-50";
+const BUTTON = "rounded-lg btn-soft px-4 py-2 text-sm disabled:opacity-50";
 const PRIMARY = "rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50";
-const PANEL = "rounded-lg border border-slate-200 bg-white p-4";
+const PANEL = "rounded-card bg-white p-4";
 const INITIAL: ActionState = { error: null, done: 0 };
 
 function Info({ work }: { work: WorkFields }) {
@@ -50,7 +50,7 @@ function Info({ work }: { work: WorkFields }) {
       <dt className="text-slate-600">3D Builds</dt>
       <dd>
         {work.buildsUrl ? (
-          <a href={work.buildsUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline">
+          <a href={work.buildsUrl} target="_blank" rel="noreferrer" className="font-bold text-orange-700">
             モデルのページを開く ↗
           </a>
         ) : (
@@ -258,7 +258,7 @@ export function WorkView({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="min-w-0 text-xl font-bold break-words">{work.name}</h1>
+        <h1 className="min-w-0 page-title break-words">{work.name}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <span className={printed ? "text-sm font-bold text-teal-700" : "text-sm text-slate-600"}>
             {printed ? "✓ 印刷済み" : "未印刷"}
@@ -276,7 +276,7 @@ export function WorkView({
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <KeepButtons workId={workId} name={work.name} keep={keep} />
         {keep === "discard" && (
-          <IntentLink href="/works/tidy?keep=discard" className="text-sm text-blue-700 underline">
+          <IntentLink href="/works/tidy?keep=discard" className="text-sm font-bold text-orange-700">
             ドライブから消すファイルを見る
           </IntentLink>
         )}

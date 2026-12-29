@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   filterWorks,
   NO_CATEGORY,
@@ -12,7 +12,7 @@ import {
 } from "@/lib/works/catalog";
 import { isHidden, KEEPS, type Keep } from "@/lib/works/keep";
 import { IntentLink } from "../link-pending";
-import { saveListQuery, takeListReturn } from "./list-link";
+import { saveListQuery } from "./list-link";
 import { stopDrawing, type DrawJob } from "./render-queue";
 import { SORT_COOKIE, VIEW_COOKIE, type WorksView } from "./view";
 import { WorkThumbnail } from "./work-thumbnail";
@@ -133,7 +133,7 @@ function WorkRow({ work }: { work: WorkCard }) {
 
 const chip = (on: boolean) =>
   `shrink-0 rounded-full border px-3 py-1.5 text-sm ${
-    on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white"
+    on ? "border-slate-900 bg-slate-900 text-white" : "border-transparent bg-white"
   }`;
 
 export function WorksList({
@@ -162,11 +162,6 @@ export function WorksList({
   // 詳細の「‹ 作品一覧」が同じ条件へ戻れるように覚える
   useEffect(() => saveListQuery(params.toString()), [params]);
 
-  const top = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (takeListReturn()) top.current?.scrollIntoView();
-  }, []);
-
   const set = (key: string, value: string | null) => {
     // 続けて操作すると params は描き直し前の値なので、今のURLから作る
     const next = new URLSearchParams(window.location.search);
@@ -179,16 +174,16 @@ export function WorksList({
   for (const work of listed) counts.set(work.category, (counts.get(work.category) ?? 0) + 1);
   const categories = [...counts].sort(([a], [b]) => a.localeCompare(b, "ja"));
   const shown = sortWorks(filterWorks(listed, { query, category, print }), sort);
-  // ホームを離れたら、描いている途中の読み込みをやめる
+  // 一覧を離れたら、描いている途中の読み込みをやめる
   useEffect(() => stopDrawing, []);
 
   return (
     <>
-      <div ref={top} className="mt-6 flex scroll-mt-12 flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-x-3">
-          <h2 className="text-xl font-bold">作品</h2>
+          <h1 className="page-title">作品</h1>
           {works.length > 0 && (
-            <IntentLink href="/works/tidy" className="py-1 text-sm text-blue-700 underline">
+            <IntentLink href="/works/tidy" className="py-1 text-sm font-bold text-orange-700">
               整理する{unsorted > 0 && `（未整理 ${unsorted}）`}
             </IntentLink>
           )}
@@ -280,7 +275,7 @@ export function WorksList({
             : "条件に合う作品はありません。検索の語や絞り込みを変えてください。"}
         </p>
       ) : view === "list" ? (
-        <div className="mt-3 overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <div className="mt-3 overflow-hidden rounded-card bg-white">
           <div aria-hidden className={`hidden gap-3 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 lg:grid ${COLUMNS}`}>
             <span />
             <span>作品名</span>
@@ -300,7 +295,7 @@ export function WorksList({
       ) : (
         <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {shown.map((work) => (
-            <li key={work.id} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <li key={work.id} className="min-w-0 overflow-hidden rounded-card bg-white">
               <IntentLink href={`/works/${work.id}`} place="cover" className="relative block">
                 <div className="relative">
                   <WorkThumbnail thumbnail={work.thumbnail} draw={work.draw} className="aspect-square" />

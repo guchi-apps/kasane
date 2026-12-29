@@ -203,7 +203,7 @@ model PrintPhoto {
   @@map("print_photos")
 }
 
-/// はめ合いの結果。1回の印刷に複数残せる。
+/// はめ合いの結果。1回の印刷に複数残せる。画面は無くした（#108）。過去の内容を残すために置いている
 model PrintFit {
   id          Int      @id @default(autoincrement())
   printId     Int
