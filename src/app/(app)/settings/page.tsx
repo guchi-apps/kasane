@@ -20,9 +20,9 @@ export default async function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-xl font-bold">設定</h1>
+      <h1 className="page-title">設定</h1>
 
-      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+      <section className="mt-6 rounded-card bg-white p-4">
         <h2 className="font-semibold">アカウント</h2>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm break-all">
@@ -31,7 +31,7 @@ export default async function SettingsPage() {
           <form action="/auth/signout" method="post">
             <button
               type="submit"
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50"
+              className="rounded-lg btn-soft px-4 py-2 text-sm"
             >
               ログアウト
             </button>
@@ -39,28 +39,28 @@ export default async function SettingsPage() {
         </div>
       </section>
 
-      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+      <section className="mt-6 rounded-card bg-white p-4">
         <h2 className="font-semibold">通知</h2>
         <p className="mt-1 text-sm text-slate-600">印刷の完了・停止・エラーを、登録した端末に知らせます。</p>
         <PushSettings publicKey={pushPublicKey()} apns={apnsConfigured()} />
       </section>
 
-      <DriveImportSection />
-
-      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+      <section className="mt-6 rounded-card bg-white p-4">
         <h2 className="font-semibold">画面からのスライス</h2>
         <p className="mt-1 mb-3 text-sm text-slate-600">STL・STEP・3MFを、作品の画面からの依頼でスライスします。</p>
         <SlicerStatus now={new Date()} />
       </section>
 
-      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+      <DriveImportSection />
+
+      <section className="mt-6 rounded-card bg-white p-4">
         <h2 className="font-semibold">印刷した物の写真</h2>
         <p className="mt-1 text-sm text-slate-600">
           使用量 {megabytes(photos._sum.size ?? 0)} / {megabytes(MAX_TOTAL_PHOTO_BYTES)} MB
         </p>
       </section>
 
-      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+      <section className="mt-6 rounded-card bg-white p-4">
         <h2 className="font-semibold">更新履歴</h2>
         <p className="mt-1 text-sm text-slate-600">現在のバージョン: {packageJson.version}</p>
         {APP_CHANGELOG.length === 0 && (

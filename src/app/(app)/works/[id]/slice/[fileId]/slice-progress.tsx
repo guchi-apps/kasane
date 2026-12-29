@@ -47,7 +47,7 @@ export function SliceProgress({ slice, phase, type, now, children }: Props) {
   else if (finishedAt) time = `${formatTime(finishedAt)}${claimedAt ? `（${formatSpan(claimedAt, finishedAt)}）` : ""}`;
 
   return (
-    <section aria-label="スライスの進み具合" className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+    <section aria-label="スライスの進み具合" className="rounded-card bg-white p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 role="status" className="text-base font-bold">
           {TITLES[phase]}
