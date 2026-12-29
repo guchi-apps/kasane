@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   applyPost,
+  buildReadResponse,
   buildSnapshot,
   buildView,
   detectEvents,
@@ -246,4 +247,18 @@ test("引く量：完了は予定値、停止は進捗率で按分した概算",
     assert.equal(detectUsage(snap({ gcode_state: before }), snap({}, jobFilament())), null, before);
   }
   assert.equal(detectUsage(null, snap({}, jobFilament())), null);
+});
+
+test("AIDE向けの応答は、online のときだけ現在値を返し、造形の識別子を出さない", () => {
+  const { record } = post(null, { gcode_state: "RUNNING" }, NOW, jobFilament());
+  const online = buildReadResponse(record, after(30));
+  assert.deepEqual([online.online, online.stale, online.printer?.state, online.lastKnown], [true, false, "printing", null]);
+  assert.equal(online.lastUpdateAt, "2026-09-21T12:00:00+09:00");
+  assert.ok(!JSON.stringify(online).includes("jobKey"));
+
+  const stale = buildReadResponse(record, after(STALE_SECONDS + 1));
+  assert.deepEqual([stale.connection, stale.stale, stale.printer], ["collector_stale", true, null]);
+  assert.equal(stale.lastKnown?.state, "printing");
+  const none = buildReadResponse(null, NOW);
+  assert.deepEqual([none.configured, none.connection, none.lastUpdateAt], [false, "no_data", null]);
 });
