@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { filamentStore } from "@/lib/filament/server";
 import {
   formatSize,
+  isPrinted,
   isThumbnailCurrent,
   NO_CATEGORY,
   pickThumbnailSource,
@@ -108,6 +109,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
           label: `${other.name}（${other.category || NO_CATEGORY}・ファイル${other._count.files}件）`,
         }))}
         photos={photos}
+        printed={isPrinted(printed, prints.filter((print) => print.status === "finished").length)}
         lastPrinted={lastFinished ? formatDay(printedAt(lastFinished)) : null}
         today={formatDay(new Date())}
       />

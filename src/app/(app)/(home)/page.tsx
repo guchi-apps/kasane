@@ -7,6 +7,7 @@ import { filamentStore } from "@/lib/filament/server";
 import { printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
 import {
+  isPrinted,
   MAX_LIST_DRAW_BYTES,
   needsRedraw,
   pickThumbnailSource,
@@ -77,8 +78,7 @@ function workCards(works: Works, now: Date): WorkCard[] {
       category,
       purpose,
       memo,
-      // 手のチェックが無くても、完了した記録があれば印刷済み。「未印刷」と回数が並ばないようにする
-      printed: printed || printCount > 0,
+      printed: isPrinted(printed, printCount),
       lastPrinted: day(lastPrintedAt),
       printCount,
       updated: day(updatedAt),

@@ -9,6 +9,7 @@ import {
   renderedKeyOf,
   sourceKeyOf,
   filterWorks,
+  isPrinted,
   summarizeFiles,
   mergeFields,
   parseWorkFields,
@@ -134,4 +135,10 @@ test("リストの値は、全ファイルの印刷をまとめ、現存する�
   ];
   assert.deepEqual(summarizeFiles(files), { lastPrintedAt: day("05-02"), printCount: 3, updatedAt: day("03-01") });
   assert.deepEqual(summarizeFiles([]), { lastPrintedAt: null, printCount: 0, updatedAt: null });
+});
+
+test("手のチェックか完了した記録があれば印刷済み", () => {
+  assert.equal(isPrinted(false, 0), false);
+  assert.equal(isPrinted(true, 0), true);
+  assert.equal(isPrinted(false, 1), true);
 });

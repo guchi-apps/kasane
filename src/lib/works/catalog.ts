@@ -110,6 +110,11 @@ type SummaryFile = {
 };
 
 /** リスト表示に出す値。更新日はドライブに現存するファイルから取り、無ければ消えたファイルから。 */
+/** 一覧と詳細の「印刷済み」。手のチェックが無くても、完了した記録があれば印刷済み */
+export function isPrinted(checked: boolean, finishedCount: number) {
+  return checked || finishedCount > 0;
+}
+
 export function summarizeFiles(files: SummaryFile[]) {
   const latest = (dates: Date[]) =>
     dates.length ? new Date(Math.max(...dates.map((date) => date.getTime()))) : null;
