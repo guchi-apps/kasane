@@ -378,12 +378,36 @@ test("停止の指示は、そのとき動いている印刷の番号を持つ",
   await assert.rejects(commands.createStop(later(0)), /見分けられません/);
 });
 
-test("停止の報告が届かなくても、期限後は要確認、止まったのを受信したら完了", options, async () => {
+test("停止の報告が届かなければ、止まったのを受信しても完了にせず、期限後は要確認", options, async () => {
   const { commands } = await idle();
   await send("RUNNING", 10);
   await commands.createStop(later(0));
   await commands.claim(later(1));
+  await send("FAILED", 10);
+  assert.equal((await commands.latest("stop", later(0)))?.phase, "transferring");
   assert.equal((await commands.latest("stop", later(120)))?.phase, "needs_check");
-  await send("FAILED", 10, { seconds: 130 });
+});
+
+test("停止を送る前に印刷が自然に終わったら、完了ではなく収集の失敗の報告を残す", options, async () => {
+  const { commands } = await idle();
+  await send("RUNNING", 99);
+  const stop = await commands.createStop(later(0));
+  await commands.claim(later(1));
+  await send("FINISH", 100);
+  assert.notEqual((await commands.latest("stop", later(0)))?.phase, "done");
+  assert.equal(await commands.result(stop.id, "failed", "動いていません", later(1)), true);
+  await send("FINISH", 100);
+  const latest = await commands.latest("stop", later(0));
+  assert.deepEqual([latest?.phase, latest?.message], ["failed", "動いていません"]);
+});
+
+test("止まった状態が停止の報告より先に届いても、次の受信で完了にする", options, async () => {
+  const { commands } = await idle();
+  await send("RUNNING", 10);
+  const stop = await commands.createStop(later(0));
+  await commands.claim(later(1));
+  await send("FAILED", 10);
+  await commands.result(stop.id, "sent", null, later(1));
+  await send("FAILED", 10, { seconds: 60 });
   assert.equal((await commands.latest("stop", later(0)))?.phase, "done");
 });

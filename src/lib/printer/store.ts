@@ -49,13 +49,14 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
   }
 
   /**
-   * 受信した状態で指示の結果を確かめる。開始は同じ名前の印刷が始まったら、停止は印刷中でなくなったら完了。
+   * 受信した状態で指示の結果を確かめる。開始は同じ名前の印刷が始まったら、停止は送った報告のあとに
+   * 印刷中でなくなっていたら完了。
    * 開始を確かめた指示のファイルを返す（記録へ結ぶ）。
    */
   async function settleCommands(tx: Prisma.TransactionClient, snapshot: Snapshot) {
     const open = await tx.printCommand.findMany({
-      // 停止は、送ったあとの報告が届いていないと claimed のまま残る
-      where: { OR: [{ status: { in: ["sending", "sent"] } }, { kind: "stop", status: "claimed" }] },
+      // claimed の停止は、まだ送っていないかもしれない。先に印刷が自然に終わっても、停止の完了にはしない
+      where: { status: { in: ["sending", "sent"] } },
     });
     let started: { jobName: string; fileId: number | null } | null = null;
     for (const command of open) {
