@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripJpegMetadata } from "./jpeg.ts";
-import { formatMm, groupFits, parseFit, parseResult, ResultError, parsePrintDate } from "./results.ts";
+import { formatMm, groupFits, parseFit, parseResult, ResultError, parsePrintDate, printDateColumns } from "./results.ts";
 
 const segment = (marker: number, body: string) => {
   const data = Buffer.from(body, "latin1");
@@ -46,8 +46,9 @@ test("JPEGとして読めないものは受けない", () => {
 
 const form = (values: Record<string, unknown>) => (key: string) => values[key];
 
-test("出来は3つから選ぶ", () => {
+test("出来は4つから選ぶ", () => {
   assert.deepEqual(parseResult(form({ outcome: "flawed", memo: " 反った " })), { outcome: "flawed", resultMemo: "反った" });
+  assert.deepEqual(parseResult(form({ outcome: "aborted" })), { outcome: "aborted", resultMemo: null });
   for (const outcome of [undefined, "skipped", "toString"]) {
     assert.throws(() => parseResult(form({ outcome })), ResultError);
   }
@@ -77,8 +78,10 @@ test("相手ごとに隙間の小さい順", () => {
 test("印刷日は、実在する今日までの日付だけを受ける", () => {
   // 日本時間では翌日の 2026-12-29 になる時刻
   const now = new Date("2026-12-28T16:00:00Z");
-  assert.equal(parsePrintDate("2026-12-29", now).toISOString(), "2026-12-29T03:00:00.000Z");
-  for (const value of ["2026-12-30", "2026-02-30", "1999-12-31", "2026/12/01", "", null]) {
+  assert.equal(parsePrintDate("2026-12-29", now)?.toISOString(), "2026-12-29T03:00:00.000Z");
+  for (const value of ["2026-12-30", "2026-02-30", "1999-12-31", "2026/12/01"]) {
     assert.throws(() => parsePrintDate(value, now), ResultError);
   }
+  for (const value of ["", null]) assert.equal(parsePrintDate(value, now), null);
+  assert.deepEqual(printDateColumns(null, now), { startedAt: now, endedAt: now, undated: true });
 });

@@ -9,6 +9,8 @@ export const OUTCOMES = {
   success: ["成功", "bg-emerald-100 text-emerald-800"],
   flawed: ["難あり", "bg-amber-100 text-amber-800"],
   failed: ["失敗", "bg-red-100 text-red-800"],
+  // 造形の失敗ではなく、途中でやめた印刷
+  aborted: ["中断", "bg-slate-200 text-slate-700"],
 } as const;
 export type Outcome = keyof typeof OUTCOMES;
 /** 「記録しない」を選んだ印刷。未記入の一覧に出さない */
@@ -36,9 +38,10 @@ export function parseResult(get: (key: string) => unknown): { outcome: Outcome; 
   return { outcome, resultMemo: memo || null };
 }
 
-/** 手で登録する印刷の日（`YYYY-MM-DD`、日本時間）。時刻は持たないので、正午にして日がずれないようにする */
-export function parsePrintDate(value: unknown, now: Date): Date {
+/** 手で登録する印刷の日（`YYYY-MM-DD`、日本時間）。時刻は持たないので、正午にして日がずれないようにする。空は指定なし（null） */
+export function parsePrintDate(value: unknown, now: Date): Date | null {
   const text = String(value ?? "");
+  if (!text) return null;
   const date = new Date(`${text}T12:00:00+09:00`);
   // 2月30日のような無い日は、別の日に繰り上がるので書き戻して比べる
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) {
@@ -49,6 +52,13 @@ export function parsePrintDate(value: unknown, now: Date): Date {
     throw new ResultError("印刷日に先の日付は選べません");
   }
   return date;
+}
+
+export const UNDATED_LABEL = "日付の指定なし";
+
+/** 手で登録した記録に保存する日付の列。日付の指定が無いときは、列を空にできないので登録した時刻を仮に入れる */
+export function printDateColumns(date: Date | null, now: Date) {
+  return { startedAt: date ?? now, endedAt: date ?? now, undated: date === null };
 }
 
 /** 全角の数字と小数点も受ける。小数第3位まで */

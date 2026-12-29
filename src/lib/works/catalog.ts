@@ -68,6 +68,25 @@ export const isThumbnailCurrent = (source: KeyFile, drawn: KeyFile, stored: Stor
   stored.data.length > 0 &&
   (stored.sourceKey === sourceKeyOf(source) || stored.sourceKey === renderedKeyOf(source, drawn));
 
+/** 一覧でブラウザが画像を描くファイルの上限。超える分は詳細を開いたときに描く。 */
+export const MAX_LIST_DRAW_BYTES = 20 * 1024 * 1024;
+
+/**
+ * 一覧で、画像の取得に成功しても描き直すか（古い画像が返る場合）。
+ * 画像が返らない場合は、読み込みの失敗を見て描くのでここでは扱わない。
+ * 元が3MFに変わった直後は、サーバーが中の画像を取り出すので描かない。
+ */
+export function needsRedraw(
+  source: Pick<SourceFile, "id" | "md5" | "type">,
+  drawn: KeyFile,
+  storedKey: string | null,
+): boolean {
+  if (storedKey === null || storedKey === sourceKeyOf(source) || storedKey === renderedKeyOf(source, drawn)) {
+    return false;
+  }
+  return source.type !== "3mf" || isStoredFor(storedKey, source);
+}
+
 /**
  * ブラウザが描いた画像を保存してよいか。3MFは、中に画像が無いと確かめて記録した後だけ
  * （読み取りに失敗しただけのときは、次の表示で3MFを読み直せるように保存しない）。
@@ -81,6 +100,27 @@ export function acceptsRendered(
     return stored.data.length === 0 || !isThumbnailCurrent(source, drawn, stored);
   }
   return source.type !== "3mf";
+}
+
+type SummaryFile = {
+  modifiedAt: Date;
+  present: boolean;
+  /** 完了した印刷の記録だけを渡す */
+  prints: { startedAt: Date; endedAt: Date | null; undated: boolean }[];
+};
+
+/** リスト表示に出す値。更新日はドライブに現存するファイルから取り、無ければ消えたファイルから。 */
+export function summarizeFiles(files: SummaryFile[]) {
+  const latest = (dates: Date[]) =>
+    dates.length ? new Date(Math.max(...dates.map((date) => date.getTime()))) : null;
+  const prints = files.flatMap((file) => file.prints);
+  const present = files.filter((file) => file.present);
+  return {
+    // 日付の指定が無い記録の時刻は仮の値なので、回数にだけ数える
+    lastPrintedAt: latest(prints.filter((print) => !print.undated).map((print) => print.endedAt ?? print.startedAt)),
+    printCount: prints.length,
+    updatedAt: latest((present.length ? present : files).map((file) => file.modifiedAt)),
+  };
 }
 
 /** 現存するものを先に、新しい順に並べる。 */
