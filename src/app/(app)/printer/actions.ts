@@ -1,8 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { printerStore } from "@/lib/printer/server";
+import { prisma } from "@/lib/db";
+import { printerFileName } from "@/lib/printer/command";
+import { CommandError } from "@/lib/printer/command-store";
+import { commandStore, printerStore } from "@/lib/printer/server";
+import { loadPrintInfo } from "@/lib/works/load-print-info";
+import { PrintInfoError } from "@/lib/works/print-info";
 
 /** 完了・停止の表示を「取り出した」で片付ける。Server Actionは直接呼べるのでログインを確かめる */
 export async function acknowledgePrint(): Promise<void> {
@@ -22,4 +28,81 @@ export async function setPrintFile(printId: number, fileId: number | null): Prom
   // 保存できないときも、消えたファイルを候補から外すために読み直す
   revalidatePath("/");
   if (!saved) throw new Error("not_found");
+}
+
+const failureMessage = (error: unknown) => {
+  if (error instanceof CommandError || error instanceof PrintInfoError) return error.message;
+  console.error("印刷の指示を出せませんでした", error);
+  return "指示を出せませんでした。画面を読み込み直してください";
+};
+
+async function requireUser() {
+  const current = await getCurrentUser();
+  if (current.status !== "authenticated") {
+    throw new CommandError("ログイン状態を確認できません。画面を読み込み直してください");
+  }
+}
+
+/** 印刷の開始を指示する。成功したらホームへ移る */
+export async function startPrint(fileId: number, _previous: string | null, form: FormData): Promise<string | null> {
+  try {
+    await requireUser();
+    // 画面の表示に頼らず、ここでも確かめる
+    if (form.get("plateEmpty") !== "on") return "プレートが空であることを確かめて、チェックしてください";
+    const file = Number.isSafeInteger(fileId)
+      ? await prisma.workFile.findFirst({ where: { id: fileId, present: true } })
+      : null;
+    const name = file && printerFileName(file.path);
+    if (!file || !name) return "スライス済みの3MF（.gcode.3mf）が見つかりません";
+    const info = await loadPrintInfo(file);
+    // 確認画面を開いたあとに中身が変わっていたら、見ていない内容は印刷しない
+    if (form.get("md5") !== info.md5) return "ファイルが変わりました。内容を確かめ直してください";
+    await commandStore.createStart({
+      fileId,
+      jobName: name.jobName,
+      md5: info.md5,
+      size: BigInt(info.size),
+      material: info.filamentType,
+    });
+  } catch (error) {
+    return failureMessage(error);
+  }
+  revalidatePath("/");
+  redirect("/");
+}
+
+export async function stopPrint(): Promise<string | null> {
+  try {
+    await requireUser();
+    await commandStore.createStop();
+  } catch (error) {
+    return failureMessage(error);
+  }
+  revalidatePath("/");
+  return null;
+}
+
+/** 開始する前の指示を取り消す */
+export async function cancelPrintCommand(id: number): Promise<string | null> {
+  try {
+    await requireUser();
+    if (!Number.isSafeInteger(id) || !(await commandStore.cancel(id))) {
+      return "もう取り消せません。印刷が始まったら「印刷を止める」を使ってください";
+    }
+  } catch (error) {
+    return failureMessage(error);
+  }
+  revalidatePath("/");
+  return null;
+}
+
+export async function dismissPrintCommand(id: number): Promise<string | null> {
+  try {
+    await requireUser();
+    if (Number.isSafeInteger(id)) await commandStore.dismiss(id);
+  } catch (error) {
+    return failureMessage(error);
+  }
+  revalidatePath("/");
+  return null;
 }

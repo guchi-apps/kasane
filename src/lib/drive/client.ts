@@ -64,6 +64,8 @@ async function fetchAccessToken({ email, privateKey }: DriveConfig): Promise<str
 export type DriveSource = {
   list(): Promise<DriveEntry[]>;
   read(driveFileId: string, start: number, end: number): Promise<Buffer>;
+  /** 1ファイルの現在の md5 とサイズ */
+  stat(driveFileId: string): Promise<{ md5: string | null; size: number }>;
   /** ファイル全体を、メモリに溜めずに流すための応答 */
   download(driveFileId: string, signal?: AbortSignal): Promise<Response>;
 };
@@ -149,6 +151,14 @@ export function createDriveSource(config: DriveConfig): DriveSource {
         throw new DriveError("Googleドライブが部分取得に応じませんでした");
       }
       return Buffer.from(await response.arrayBuffer());
+    },
+
+    async stat(driveFileId) {
+      const file: DriveFile = await (
+        await get(`${API_URL}/${encodeURIComponent(driveFileId)}?supportsAllDrives=true&fields=md5Checksum,size,trashed`)
+      ).json();
+      if (file.trashed) throw new DriveError("Googleドライブでゴミ箱に移されています");
+      return { md5: file.md5Checksum ?? null, size: Number(file.size ?? 0) };
     },
 
     async download(driveFileId, signal) {

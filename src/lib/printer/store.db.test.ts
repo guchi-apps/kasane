@@ -11,6 +11,7 @@ import { createPushService, type PushMessage } from "../push/notices.ts";
 import type { PushResult } from "../push/send.ts";
 import { addPhoto } from "../results/photos.ts";
 import { MAX_PHOTOS_PER_PRINT } from "../results/results.ts";
+import { createCommandStore } from "./command-store.ts";
 import { createPrinterStore } from "./store.ts";
 
 const url = process.env.PRINTER_TEST_DATABASE_URL;
@@ -27,6 +28,7 @@ beforeEach(async () => {
   await prisma.printNotice.deleteMany();
   await prisma.pushSubscription.deleteMany();
   await prisma.print.deleteMany();
+  await prisma.printCommand.deleteMany();
   await prisma.workFile.deleteMany();
   await prisma.work.deleteMany();
   await prisma.filamentSpool.deleteMany();
@@ -278,4 +280,83 @@ test("手で登録した過去の印刷は、最近の印刷に混ぜない", op
     data: { jobName: "サンプルの箱", status: "finished", startedAt: day, endedAt: day, manual: true },
   });
   assert.deepEqual(await printer!.recentPrints(), []);
+});
+
+/** 待機中のプリンターと使用中の PLA を用意して、開始の指示を作れるようにする */
+async function idle() {
+  await filament!.update((document) => addSpool(document, { name: "PLA", material: "PLA" }));
+  await send("IDLE", 0, { jobKey: null });
+  const work = await prisma!.work.create({ data: { name: "作品" } });
+  const file = await prisma!.workFile.create({
+    data: { workId: work.id, driveFileId: "a", path: "別名.gcode.3mf", type: "3mf", size: 1, modifiedAt: new Date() },
+  });
+  const commands = createCommandStore(prisma!, filament!, printer!.read);
+  const request = { fileId: file.id, jobName: "benchy", md5: "0".repeat(32), size: BigInt(1), material: "PLA" };
+  return { commands, request, file };
+}
+const later = (seconds: number) => new Date(clock + seconds * 1000);
+
+test("指示は1回だけ渡り、二重の開始は作れない", options, async () => {
+  const { commands, request } = await idle();
+  const results = await Promise.allSettled([
+    commands.createStart(request, later(0)),
+    commands.createStart(request, later(0)),
+  ]);
+  assert.equal(results.filter((item) => item.status === "fulfilled").length, 1);
+  const claimed = await Promise.all([commands.claim(later(1)), commands.claim(later(1))]);
+  assert.equal(claimed.filter(Boolean).length, 1);
+  assert.equal(await commands.claim(later(2)), null);
+});
+
+test("期限を過ぎた指示は渡さず、開始も許可しない", options, async () => {
+  const { commands, request } = await idle();
+  await commands.createStart(request, later(0));
+  assert.equal(await commands.claim(later(120)), null);
+  assert.equal((await commands.latest("start", later(120)))?.phase, "expired");
+
+  await send("IDLE", 0, { jobKey: null });
+  const second = await commands.createStart(request, later(120));
+  assert.ok(await commands.claim(later(121)));
+  assert.deepEqual(await commands.go(second.id, later(240)), { ok: false, reason: "指示の期限（2分）が過ぎました" });
+});
+
+test("取り消した指示と、状態が分からなくなった指示は開始を許可しない", options, async () => {
+  const { commands, request } = await idle();
+  const first = await commands.createStart(request, later(0));
+  assert.ok(await commands.claim(later(1)));
+  assert.equal(await commands.cancel(first.id), true);
+  assert.equal((await commands.go(first.id, later(2))).ok, false);
+
+  const second = await commands.createStart(request, later(3));
+  assert.ok(await commands.claim(later(4)));
+  await printer!.ingest({ connected: false }, later(5));
+  assert.equal((await commands.go(second.id, later(6))).ok, false);
+});
+
+test("アプリから始めた印刷は指示のファイルに結び、使用量を1回だけ引く", options, async () => {
+  const { commands, request, file } = await idle();
+  const command = await commands.createStart(request, later(0));
+  await commands.claim(later(1));
+  assert.deepEqual(await commands.go(command.id, later(2)), { ok: true });
+  assert.equal(await commands.result(command.id, "sent", null, later(3)), true);
+  await send("PREPARE", 0);
+  assert.equal((await commands.latest("start", later(0)))?.phase, "done");
+  await send("RUNNING", 40);
+  await send("FINISH", 100);
+  await send("FINISH", 100);
+  const prints = await prisma!.print.findMany();
+  assert.deepEqual([prints.length, prints[0].fileId], [1, file.id]);
+  assert.equal(await prisma!.filamentUsage.count(), 1);
+});
+
+test("停止は印刷中でなくなったら完了にする", options, async () => {
+  const { commands } = await idle();
+  await assert.rejects(commands.createStop(later(0)));
+  await send("RUNNING", 10);
+  const stop = await commands.createStop(later(0));
+  assert.equal((await commands.createStop(later(0))).id, stop.id, "二重に作らない");
+  await commands.claim(later(1));
+  await commands.result(stop.id, "sent", null, later(2));
+  await send("FAILED", 10);
+  assert.equal((await commands.latest("stop", later(0)))?.phase, "done");
 });

@@ -1,6 +1,8 @@
 // 開発・CI用のダミーデータを投入する。何度実行しても結果は同じ。
 // 業務テーブルを足したIssueで、画面の確認に要るデータをここへ足していく。
+import { createHash } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
+import { sample3mf } from "../src/lib/works/dev-files.ts";
 
 // 接続先がローカルのときだけ動かす。本番DBへ流さないための最後の砦。
 const host = new URL(process.env.DATABASE_URL ?? "mysql://unset").hostname;
@@ -34,6 +36,24 @@ try {
       update: {},
     });
   }
+
+  // 「印刷する」の確認用のスライス済みファイル。md5は開発サーバーが返す中身と揃える
+  const sliced = sample3mf();
+  const slicedData = {
+    workId: work.id,
+    path: "サンプル/サンプルの箱_v2.gcode.3mf",
+    type: "3mf",
+    size: sliced.length,
+    md5: createHash("md5").update(sliced).digest("hex"),
+    modifiedAt: new Date("2026-01-01"),
+    sliced: true,
+    present: true,
+  };
+  await prisma.workFile.upsert({
+    where: { driveFileId: "seed-5" },
+    create: { driveFileId: "seed-5", ...slicedData },
+    update: slicedData,
+  });
 
   // 3D表示と編集・統合の確認用。中身は開発サーバーが作る架空の箱（src/lib/works/dev-files.ts）
   const others = [

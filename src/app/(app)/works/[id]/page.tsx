@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { filamentStore } from "@/lib/filament/server";
+import { printerFileName } from "@/lib/printer/command";
 import {
   formatSize,
   isThumbnailCurrent,
@@ -69,6 +70,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
     type: file.type,
     size: Number(file.size),
     present: file.present,
+    printable: file.present && file.sliced === true && printerFileName(file.path) !== null,
     detail: [
       file.version,
       formatSize(Number(file.size)),

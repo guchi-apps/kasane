@@ -680,5 +680,145 @@ class TestJobTracking(unittest.TestCase):
         assert any("自動では引かれません" in line for line in logs.output)
 
 
+def _sliced(model="N1", material="PLA"):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("Metadata/plate_1.gcode", "; sample")
+        archive.writestr(
+            "Metadata/slice_info.config",
+            f'<config><plate><metadata key="printer_model_id" value="{model}"/>'
+            f'<filament id="1" type="{material}" color="#FFFFFF" used_g="3.2"/></plate></config>',
+        )
+    return buffer.getvalue()
+
+
+class _Api:
+    def __init__(self, data, go=True, on_go=None):
+        self.data, self.go, self.on_go = data, go, on_go
+        self.calls = []
+
+    def download(self, _command_id):
+        return self.data
+
+    def post(self, path, body):
+        self.calls.append((path, body))
+        if path.endswith("/go"):
+            if self.on_go:
+                self.on_go()
+            return {"ok": self.go}
+        return {"status": "ok"}
+
+    def results(self):
+        return [body["result"] for path, body in self.calls if path.endswith("/result")]
+
+
+class _Link:
+    def __init__(self, monitor, response="success", ok=True):
+        self.monitor, self.response, self.ok = monitor, response, ok
+        self.sent = []
+
+    def connected(self):
+        return True
+
+    def publish(self, payload):
+        self.sent.append(payload["print"]["command"])
+        if self.ok and self.response:
+            self.monitor.handle_message(
+                json.dumps({"print": {"command": payload["print"]["command"], "result": self.response}}).encode()
+            )
+        return self.ok
+
+
+class CommandRunnerTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.monitor = bambu.BambuMonitor()
+        self.monitor.handle_message(_message(**_full_report()))
+        self.uploads = []
+        self.now = 0.0
+        self.data = _sliced()
+
+    def command(self, **overrides):
+        return {
+            "id": 1, "kind": "start", "job_name": "sample", "expires_in": 120, "material": "PLA",
+            "size": len(self.data), "md5": bambu.hashlib.md5(self.data).hexdigest(), **overrides,
+        }
+
+    def run_command(self, command, api=None, link=None, upload=None):
+        api = api or _Api(self.data)
+        link = link or _Link(self.monitor)
+        runner = bambu.CommandRunner(
+            {"host": "printer", "access_code": "code"}, self.monitor, link, api, threading.Event(),
+            handled_file=os.path.join(self.directory.name, "handled"),
+            upload=upload or (lambda _h, _a, name, _d: self.uploads.append(name)),
+            clock=lambda: self.now, settle=0,
+        )
+        runner.handle(command)
+        return api, link
+
+    def test_starts_once_even_if_the_same_command_comes_again(self):
+        api, link = self.run_command(self.command())
+        self.assertEqual(self.uploads, ["sample.gcode.3mf"])
+        self.assertEqual(link.sent, ["project_file"])
+        self.assertEqual(api.results(), ["sent"])
+        _, again = self.run_command(self.command(), link=link)
+        self.assertEqual(again.sent, ["project_file"])
+
+    def test_does_not_start_after_expiry_during_upload(self):
+        def slow(*_args):
+            self.now = 121.0
+
+        api, link = self.run_command(self.command(), upload=slow)
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+
+    def test_does_not_start_when_the_server_refuses(self):
+        api, link = self.run_command(self.command(), api=_Api(self.data, go=False))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), [])
+
+    def test_does_not_start_when_the_printer_became_busy(self):
+        busy = lambda: self.monitor.handle_message(_message(gcode_state="RUNNING"))
+        api, link = self.run_command(self.command(), api=_Api(self.data, on_go=busy))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+
+    def test_rejects_changed_contents_and_other_machines(self):
+        api, link = self.run_command(self.command(md5="0" * 32))
+        self.data = _sliced(model="N2S")
+        other, _ = self.run_command(self.command(id=2), link=link)
+        self.assertEqual(link.sent, [])
+        self.assertEqual(self.uploads, [])
+        self.assertEqual(api.results() + other.results(), ["failed", "failed"])
+
+    def test_reports_unknown_when_publish_fails(self):
+        api, _ = self.run_command(self.command(), link=_Link(self.monitor, ok=False))
+        self.assertEqual(api.results(), ["unknown"])
+
+    def test_stops_only_the_named_print(self):
+        self.monitor.handle_message(_message(gcode_state="RUNNING", subtask_name="other"))
+        api, link = self.run_command(self.command(kind="stop"))
+        self.assertEqual(link.sent, [])
+        self.assertEqual(api.results(), ["failed"])
+        _, link = self.run_command(self.command(id=2, kind="stop", job_name="other"))
+        self.assertEqual(link.sent, ["stop"])
+
+    def test_app_job_uses_the_uploaded_usage_without_reading_the_sd_card(self):
+        path = os.path.join(self.directory.name, "app-job.json")
+        self.monitor = bambu.BambuMonitor(app_job_file=path)
+        self.monitor.handle_message(_message(**_full_report()))
+        self.run_command(self.command())
+        self.monitor.handle_message(_message(gcode_state="RUNNING", subtask_name="sample"))
+        self.assertEqual(self.monitor.job_filament["filaments"][0]["used_g"], 3.2)
+        self.assertIsNone(self.monitor.take_fetch_request())
+        # 再起動しても、同じ造形なら使える。終わったら捨てる
+        restarted = bambu.BambuMonitor(app_job_file=path)
+        restarted.handle_message(_message(gcode_state="RUNNING", subtask_name="sample"))
+        self.assertIsNotNone(restarted.job_filament)
+        restarted.handle_message(_message(gcode_state="FINISH"))
+        self.assertFalse(os.path.exists(path))
+
+
 if __name__ == "__main__":
     unittest.main()

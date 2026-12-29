@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """Bambu Lab A1 mini の状態をローカルMQTTから読み、sekiso の `/api/printer/state` へ送る。
+画面から出た印刷の開始・停止の指示も、ここが受け取って実行する。
 
-kurashio の `collectors/bambu_to_myroom.py` を移したもの。**読み取りのみ。印刷を操作するコマンドは
-送らない。** 例外は状態の再要求（`pushing.pushall`）だけ。
+kurashio の `collectors/bambu_to_myroom.py` を移したもの。プリンターへ送るのは、状態の再要求
+（`pushing.pushall`）と、**利用者が画面で指示した開始（`project_file`）・停止（`stop`）だけ。**
+
+指示（`PRINTER_COMMAND_TOKEN` があるときだけ。`--dry-run`・`--once` では受け取らない）
+- `/api/printer/command/claim` で1回だけ受け取る。**受け取った指示は、失敗しても実行し直さない**
+- 開始は、ファイルの中身を照合して FTPS で転送し、状態と期限を確かめ直してサーバーの許可を取ってから送る
+- 開始・停止を送ったか分からないときは `unknown` を返し、画面に「要確認」を出させる
 
 DeskMini の systemd user service として常駐させる（`collector/sekiso-printer.service`）。
 設定は `~/.config/sekiso/printer.env`（`printer.env.example`）。依存は `paho-mqtt` だけで、
@@ -34,16 +40,19 @@ from __future__ import annotations
 import argparse
 import datetime
 import ftplib
+import hashlib
 import io
 import json
 import logging
 import os
 import random
+import re
 import signal
 import socket
 import ssl
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ElementTree
@@ -101,6 +110,26 @@ ACTIVE_GCODE_STATES = frozenset({"INIT", "SLICING", "PREPARE", "RUNNING", "PAUSE
 #: 3mf の置き場所（プリンターSD）の候補。`subtask_name` は実機で `<名前>.3mf`、
 #: 古い「送信して印刷」の経路では `<名前>.gcode.3mf` がルートに置かれる
 THREEMF_DIRECTORIES = ("/cache", "")
+
+#: この値より古い受信しか無いときは開始しない（sekiso の「状態が最新」と同じ）
+STALE_SECONDS = 180
+#: 指示を取りに行く間隔
+COMMAND_POLL_INTERVAL = 5
+#: 開始してよい `gcode_state`。FAILED は画面で「取り出した」を押したときだけサーバーが通す
+READY_GCODE_STATES = frozenset({"IDLE", "FINISH", "FAILED"})
+STOPPABLE_GCODE_STATES = ACTIVE_GCODE_STATES
+#: `printer_model_id`（A1 mini）
+A1_MINI_MODEL = "N1"
+#: 転送が終わってから開始を送るまで待つ秒数
+UPLOAD_SETTLE_SECONDS = 3
+#: 開始・停止へのプリンターの応答を待つ秒数
+RESPONSE_TIMEOUT = 10
+#: アプリから始めた造形の使用量を残すファイル（再起動をまたいで使う）
+DEFAULT_APP_JOB_FILE = "~/.local/state/sekiso/app-job.json"
+#: 受け取った指示の番号を残すファイル
+DEFAULT_HANDLED_FILE = "~/.local/state/sekiso/handled-commands"
+#: 開始を送ったのに造形が始まらないとき、使用量を捨てるまでの秒数
+APP_JOB_WAIT_SECONDS = 600
 
 #: 再接続の待ち時間（秒）。失敗のたびに倍にして上限で止める
 BACKOFF_BASE = 2.0
@@ -214,6 +243,8 @@ def load_config(dry_run: bool = False) -> Dict[str, str]:
         "api_url": os.getenv("SEKISO_PRINTER_URL", "").strip() or DEFAULT_API_URL,
         # 読み取るだけ（--dry-run）なら送らないので要らない
         "token": os.getenv("PRINTER_INGEST_TOKEN", "").strip() if dry_run else _require_env("PRINTER_INGEST_TOKEN"),
+        # 任意。未設定でも状態の収集は続ける。--dry-run では指示を受け取らない
+        "command_token": "" if dry_run else os.getenv("PRINTER_COMMAND_TOKEN", "").strip(),
     }
 
 
@@ -239,7 +270,8 @@ class MaskingFormatter(logging.Formatter):
 
 def secret_values(config: Dict[str, str]) -> list:
     """ログに出してはいけない値。接続先・シリアル番号・アクセスコード・トークン。"""
-    return [config[key] for key in ("host", "serial", "access_code", "token")]
+    keys = ("host", "serial", "access_code", "token", "command_token")
+    return [config[key] for key in keys if config.get(key)]
 
 
 def mask_secrets(text: str, secrets: Sequence[str]) -> str:
@@ -353,7 +385,10 @@ class BambuMonitor:
     """
 
     def __init__(
-        self, now: Callable[[], float] = time.time, pushall_file: Optional[str] = None
+        self,
+        now: Callable[[], float] = time.time,
+        pushall_file: Optional[str] = None,
+        app_job_file: Optional[str] = None,
     ) -> None:
         self._now = now
         self._pushall_file = pushall_file
@@ -372,6 +407,81 @@ class BambuMonitor:
         #: 3mf から読めたこの造形の使用量。読めるまで、また造形が変わるまでは None
         self.job_filament: Optional[Dict[str, Any]] = None
         self._sent_job_filament: Optional[Dict[str, Any]] = None
+        #: アプリから開始した造形。転送した中身の使用量を持ち、SDの3mfは読まない
+        self._app_job_file = app_job_file
+        self._app_job: Optional[Dict[str, Any]] = self._load_app_job()
+        self._responses: Dict[str, str] = {}
+        self._response_arrived = threading.Condition(self._lock)
+
+    # ---- 指示
+
+    def start_blocker(self) -> Optional[str]:
+        """いまプリンターが開始を受けられない理由。受けられるなら None。"""
+        with self._lock:
+            fresh = (
+                self.last_message_at is not None
+                and self._now() - self.last_message_at.timestamp() <= STALE_SECONDS
+            )
+            if not self.full_received or not fresh:
+                return "プリンターの最新の状態が分かりません"
+            if self.report.get("gcode_state") not in READY_GCODE_STATES:
+                return "プリンターが待機中ではありません"
+            if self.report.get("print_error") or _has_serious_hms(self.report.get("hms")):
+                return "プリンターでエラーが出ています"
+        return None
+
+    def is_printing(self, job_name: str) -> bool:
+        """指定した造形（名前が空ならどれでも）が動いているか。"""
+        with self._lock:
+            if self.report.get("gcode_state") not in STOPPABLE_GCODE_STATES:
+                return False
+            raw = self.report.get("subtask_name") or self.report.get("gcode_file") or ""
+            return not job_name or normalize_name(str(raw)) == normalize_name(job_name)
+
+    def expect_app_job(self, name: str, filaments: list) -> None:
+        with self._lock:
+            self._app_job = {"name": name, "filaments": filaments, "at": self._now(), "started": False}
+            self._save_app_job()
+
+    def forget_app_job(self) -> None:
+        with self._lock:
+            self._app_job = None
+            self._save_app_job()
+
+    def _load_app_job(self) -> Optional[Dict[str, Any]]:
+        if self._app_job_file is None:
+            return None
+        try:
+            with open(self._app_job_file, encoding="utf-8") as handle:
+                value = json.load(handle)
+        except (OSError, ValueError):
+            return None
+        keys = {"name", "filaments", "at", "started"}
+        return value if isinstance(value, dict) and keys <= set(value) else None
+
+    def _save_app_job(self) -> None:
+        if self._app_job_file is None:
+            return
+        try:
+            if self._app_job is None:
+                if os.path.exists(self._app_job_file):
+                    os.remove(self._app_job_file)
+                return
+            os.makedirs(os.path.dirname(self._app_job_file), exist_ok=True)
+            with open(self._app_job_file, "w", encoding="utf-8") as handle:
+                json.dump(self._app_job, handle, ensure_ascii=False)
+        except OSError:
+            LOGGER.warning("Bambu: アプリから始めた造形の使用量を保存できませんでした")
+
+    def clear_response(self, command: str) -> None:
+        with self._lock:
+            self._responses.pop(command, None)
+
+    def wait_response(self, command: str, timeout: float) -> Optional[str]:
+        """開始・停止へのプリンターの応答（`success` / `fail` など）。届かなければ None。"""
+        with self._lock:
+            self._response_arrived.wait_for(lambda: command in self._responses, timeout)
+            return self._responses.get(command)
 
     def new_session(self) -> None:
         """接続し直したとき。全状態はもう一度 pushall で受け取り直す。"""
@@ -436,7 +546,12 @@ class BambuMonitor:
         if not isinstance(update, dict):
             return False
         # push_status 以外（コマンドへの応答など）は状態ではない
-        if update.get("command", "push_status") != "push_status":
+        command = update.get("command", "push_status")
+        if command != "push_status":
+            if command in ("project_file", "stop") and isinstance(update.get("result"), str):
+                with self._lock:
+                    self._responses[command] = update["result"].lower()
+                    self._response_arrived.notify_all()
             return False
 
         new_keys = sorted(set(update) - KNOWN_PRINT_KEYS)
@@ -493,9 +608,14 @@ class BambuMonitor:
         造形が終わっても `job_filament` は消さない（完了の瞬間に sekiso へ渡すのに要る）。
         次の造形が始まったときに作り直す。
         """
-        active = self.report.get("gcode_state") in ACTIVE_GCODE_STATES
-        if not active:
+        state = self.report.get("gcode_state")
+        app = self._app_job
+        if state not in ACTIVE_GCODE_STATES:
             self._job_active = False
+            # 始まった造形が終わったか、開始を送っても始まらなかったら捨てる
+            if app and isinstance(state, str) and (app["started"] or self._now() - app["at"] > APP_JOB_WAIT_SECONDS):
+                self._app_job = None
+                self._save_app_job()
             return
         raw_name = self.report.get("subtask_name")
         name = raw_name.strip() if isinstance(raw_name, str) else ""
@@ -514,6 +634,11 @@ class BambuMonitor:
             "done": False,
         }
         self.job_filament = None
+        if app and normalize_name(app["name"]) == normalize_name(name):
+            self._job["done"] = True
+            self.job_filament = {"job_key": self._job["key"], "name": name, "filaments": app["filaments"]}
+            app["started"] = True
+            self._save_app_job()
 
     def take_fetch_request(self) -> Optional[Dict[str, str]]:
         """3mf を読みに行くべきなら、その造形の `key` と `name` を返す（読み込み中は返さない）。"""
@@ -748,6 +873,289 @@ def fetch_job_filaments(config: Dict[str, str], name: str) -> Optional[list]:
     return filaments
 
 
+# ---------------------------------------------------------------- 印刷の指示
+
+
+def normalize_name(name: str) -> str:
+    """sekiso の `cleanText()` と同じ整え方（NFKC・空白の詰め・255文字）。"""
+    return " ".join(unicodedata.normalize("NFKC", name).split())[:255]
+
+
+def _has_serious_hms(hms: Any) -> bool:
+    """重大度が fatal(1) / serious(2) の HMS があるか。"""
+    for item in hms if isinstance(hms, list) else []:
+        code = item.get("code") if isinstance(item, dict) else None
+        if isinstance(code, int) and (code >> 16) & 0xFFFF in (1, 2):
+            return True
+    return False
+
+
+class CommandFailed(Exception):
+    """指示を実行しないと決めた。メッセージは画面へ出す。"""
+
+
+class CommandUnknown(Exception):
+    """開始・停止を送ったか分からない。"""
+
+
+def read_print_file(data: bytes, material: str) -> Dict[str, Any]:
+    """転送する前に中身を確かめる。戻り値はプレートの番号と使用量。"""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            plates = [m.group(1) for m in (re.match(r"Metadata/plate_(\d+)\.gcode$", n) for n in archive.namelist()) if m]
+            info = archive.getinfo("Metadata/slice_info.config")
+            if len(plates) != 1 or info.file_size > 1024 * 1024:
+                raise CommandFailed("プレートが1枚のスライス済みファイルではありません")
+            text = archive.read(info).decode("utf-8", "replace")
+        root = ElementTree.fromstring(text)
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
+        raise CommandFailed("ファイルを読み取れません")
+    models = [item.get("value") for item in root.iter("metadata") if item.get("key") == "printer_model_id"]
+    if models != [A1_MINI_MODEL]:
+        raise CommandFailed("A1 mini 向けのファイルではありません")
+    filaments = parse_slice_info(text)
+    if not filaments or len(filaments) != 1 or filaments[0]["type"] != material:
+        raise CommandFailed("ファイルの素材が確認した内容と違います")
+    return {"plate": int(plates[0]), "filaments": filaments}
+
+
+def upload_3mf(host: str, access_code: str, name: str, data: bytes) -> None:
+    """プリンターSDのルートへ置き、サイズの一致を確かめる。"""
+    context = build_tls_context(pinned_certificate(host, FTPS_PORT))
+    ftp = ImplicitFTPTLS(context=context)
+    try:
+        ftp.connect(host, FTPS_PORT, timeout=FTPS_TIMEOUT)
+        ftp.login(MQTT_USERNAME, access_code)
+        ftp.prot_p()
+        ftp.voidcmd("TYPE I")
+        # storbinary はプリンター相手だと TLS の終了待ちで固まるので、自分で送って閉じる
+        connection = ftp.transfercmd(f"STOR /{name}")
+        try:
+            connection.sendall(data)
+        finally:
+            connection.close()
+        ftp.voidresp()
+        ftp.voidcmd("TYPE I")
+        if ftp.size(f"/{name}") != len(data):
+            raise CommandFailed("転送後のサイズが一致しません")
+    finally:
+        ftp.close()
+
+
+def start_message(name: str, plate: int) -> Dict[str, Any]:
+    """実機で通った形（外部スプール）。`name` は `.gcode.3mf` を除いたもの。"""
+    return {
+        "print": {
+            "sequence_id": "1", "command": "project_file", "param": f"Metadata/plate_{plate}.gcode",
+            "url": f"ftp:///{name}.gcode.3mf", "subtask_name": name,
+            "project_id": "0", "profile_id": "0", "task_id": "0", "subtask_id": "0",
+            "bed_type": "auto", "bed_leveling": True, "flow_cali": False, "vibration_cali": False,
+            "layer_inspect": False, "timelapse": False, "use_ams": False, "ams_mapping": [],
+        }
+    }
+
+
+STOP_MESSAGE = {"print": {"sequence_id": "2", "command": "stop", "param": ""}}
+
+
+class PrinterLink:
+    """いま繋がっている MQTT へ指示を送る口。"""
+
+    def __init__(self) -> None:
+        self._client: Any = None
+        self._topic = ""
+
+    def attach(self, client: Any, topic: str) -> None:
+        self._client, self._topic = client, topic
+
+    def detach(self) -> None:
+        self._client = None
+
+    def connected(self) -> bool:
+        return self._client is not None
+
+    def publish(self, payload: Dict[str, Any]) -> bool:
+        """**1回だけ送る**（QoS 0。届かなくても送り直さない）。"""
+        client = self._client
+        return client is not None and client.publish(self._topic, json.dumps(payload), qos=0).rc == 0
+
+
+class CommandApi:
+    def __init__(self, state_url: str, token: str) -> None:
+        self._base = state_url.rsplit("/", 1)[0] + "/command"
+        self._token = token
+
+    def _open(self, path: str, body: Optional[Dict[str, Any]] = None, timeout: float = POST_TIMEOUT):
+        request = urllib.request.Request(
+            self._base + path,
+            data=None if body is None else json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self._token}"},
+            method="GET" if body is None else "POST",
+        )
+        return urllib.request.urlopen(request, timeout=timeout)
+
+    def post(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        with self._open(path, body) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def download(self, command_id: int) -> bytes:
+        with self._open(f"/{command_id}/file", timeout=60) as response:
+            data = response.read(MAX_3MF_BYTES + 1)
+        if len(data) > MAX_3MF_BYTES:
+            raise CommandFailed("ファイルが大きすぎます")
+        return data
+
+
+class CommandRunner:
+    def __init__(
+        self,
+        config: Dict[str, str],
+        monitor: BambuMonitor,
+        link: PrinterLink,
+        api: Any,
+        stop: threading.Event,
+        handled_file: Optional[str] = None,
+        upload: Callable[[str, str, str, bytes], None] = upload_3mf,
+        clock: Callable[[], float] = time.monotonic,
+        settle: float = UPLOAD_SETTLE_SECONDS,
+    ) -> None:
+        self._config = config
+        self._monitor = monitor
+        self._link = link
+        self._api = api
+        self._stop = stop
+        self._handled_file = handled_file
+        self._upload = upload
+        self._clock = clock
+        self._settle = settle
+        self._failing = False
+
+    def run(self) -> None:
+        while not self._stop.wait(COMMAND_POLL_INTERVAL):
+            try:
+                self.poll()
+            except Exception:  # 指示の受け取りが壊れても、状態の収集は止めない
+                LOGGER.exception("指示の処理で想定外のエラーが起きました")
+
+    def poll(self) -> None:
+        # 繋がっていないあいだは受け取らない（指示は期限で無効になる）
+        if not self._link.connected():
+            return
+        try:
+            command = self._api.post("/claim", {}).get("command")
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            if not self._failing:
+                LOGGER.warning("指示を取りに行けませんでした（次回以降は再試行）: %s", exc)
+            self._failing = True
+            return
+        self._failing = False
+        if command:
+            self.handle(command)
+
+    def handle(self, command: Dict[str, Any]) -> None:
+        deadline = self._clock() + float(command.get("expires_in") or 0)
+        if not self._remember(int(command["id"])):
+            LOGGER.warning("実行済みの指示を受け取りました（実行しません）")
+            return
+        try:
+            if command["kind"] == "start":
+                if not self._start(command, deadline):
+                    return
+            elif command["kind"] == "stop":
+                self._stop_print(command, deadline)
+            else:
+                raise CommandFailed("知らない種類の指示です")
+        except CommandFailed as exc:
+            self._report(command, "failed", str(exc))
+        except CommandUnknown as exc:
+            self._report(command, "unknown", str(exc))
+        except Exception as exc:  # 送る前の失敗（取得・転送）。開始は送っていない
+            LOGGER.warning("指示を実行できませんでした: %s", type(exc).__name__)
+            self._report(command, "failed", "ファイルの取得か転送に失敗しました")
+        else:
+            self._report(command, "sent", None)
+
+    def _remember(self, command_id: int) -> bool:
+        """実行の前に番号を残す。残っていた番号なら False。"""
+        if self._handled_file is None:
+            return True
+        try:
+            with open(self._handled_file, encoding="utf-8") as handle:
+                seen = handle.read().split()
+        except FileNotFoundError:
+            seen = []
+        if str(command_id) in seen:
+            return False
+        os.makedirs(os.path.dirname(self._handled_file), exist_ok=True)
+        with open(self._handled_file, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(seen[-99:] + [str(command_id)]))
+        return True
+
+    def _check(self, deadline: float) -> None:
+        if self._clock() >= deadline:
+            raise CommandFailed("指示の期限（2分）が過ぎました")
+
+    def _check_ready(self) -> None:
+        reason = self._monitor.start_blocker()
+        if reason:
+            raise CommandFailed(reason)
+
+    def _start(self, command: Dict[str, Any], deadline: float) -> bool:
+        """開始を送ったら True。サーバーが許可しなかったら False（理由はサーバーが持つ）。"""
+        name = str(command["job_name"])
+        if not name or name.startswith(".") or any(c in name for c in "/\\\r\n\x00"):
+            raise CommandFailed("ファイル名として使えない名前です")
+        self._check(deadline)
+        self._check_ready()
+        data = self._api.download(int(command["id"]))
+        if len(data) != command["size"] or hashlib.md5(data).hexdigest() != command["md5"]:
+            raise CommandFailed("ドライブのファイルが、確認した内容と違います")
+        print_file = read_print_file(data, command["material"])
+        self._check(deadline)
+        self._upload(self._config["host"], self._config["access_code"], f"{name}.gcode.3mf", data)
+        self._stop.wait(self._settle)
+        self._check(deadline)
+        self._check_ready()
+        if self._stop.is_set():
+            raise CommandFailed("収集プログラムが止まりました")
+        if not self._api.post(f"/{command['id']}/go", {}).get("ok"):
+            return False
+        # 許可を取るあいだに状況が変わっていないか
+        self._check(deadline)
+        self._check_ready()
+        self._monitor.expect_app_job(name, print_file["filaments"])
+        self._send("project_file", start_message(name, print_file["plate"]))
+        LOGGER.info("Bambu: 印刷の開始を指示しました")
+        return True
+
+    def _stop_print(self, command: Dict[str, Any], deadline: float) -> None:
+        self._check(deadline)
+        if not self._monitor.is_printing(str(command.get("job_name") or "")):
+            raise CommandFailed("止める対象の印刷は動いていません")
+        self._send("stop", STOP_MESSAGE)
+        LOGGER.info("Bambu: 印刷の停止を指示しました")
+
+    def _send(self, kind: str, message: Dict[str, Any]) -> None:
+        self._monitor.clear_response(kind)
+        if not self._link.publish(message):
+            raise CommandUnknown("プリンターへ送れたか分かりません")
+        response = self._monitor.wait_response(kind, RESPONSE_TIMEOUT)
+        if response in ("fail", "failed"):
+            if kind == "project_file":
+                self._monitor.forget_app_job()
+            raise CommandFailed("プリンターが指示を受け付けませんでした")
+
+    def _report(self, command: Dict[str, Any], result: str, message: Optional[str]) -> None:
+        """結果の報告だけは送り直す（指示は実行し直さない）。"""
+        for attempt in range(3):
+            try:
+                self._api.post(f"/{command['id']}/result", {"result": result, "message": message})
+                return
+            except (urllib.error.URLError, OSError, ValueError):
+                self._stop.wait(2 * (attempt + 1))
+        LOGGER.warning("指示の結果を sekiso へ報告できませんでした")
+
+
 # ---------------------------------------------------------------- MQTT
 
 
@@ -835,7 +1243,9 @@ class Session:
         monitor: BambuMonitor,
         poster: Poster,
         stop: threading.Event,
+        link: Optional[PrinterLink] = None,
     ) -> None:
+        self._link = link
         self._config = config
         self._monitor = monitor
         self._poster = poster
@@ -859,6 +1269,8 @@ class Session:
             return
         client.subscribe(f"device/{self._config['serial']}/report")
         self._connected.set()
+        if self._link is not None:
+            self._link.attach(client, f"device/{self._config['serial']}/request")
 
     def _on_message(self, _client, _userdata, message):
         if self._monitor.handle_message(message.payload):
@@ -867,6 +1279,8 @@ class Session:
     def _on_disconnect(self, _client, _userdata, *_args):
         self._connected.clear()
         self._closed.set()
+        if self._link is not None:
+            self._link.detach()
 
     def _request_pushall(self, client) -> None:
         client.publish(f"device/{self._config['serial']}/request", pushall_message())
@@ -965,6 +1379,8 @@ class Session:
                     last_post = now
             return "stopped" if self._stop.is_set() else "disconnected"
         finally:
+            if self._link is not None:
+                self._link.detach()
             client.loop_stop()
             try:
                 client.disconnect()
@@ -985,13 +1401,28 @@ def run_forever(
     once_seconds: Optional[float],
     stop: threading.Event,
 ) -> int:
-    monitor = BambuMonitor(pushall_file=os.path.expanduser(DEFAULT_PUSHALL_FILE))
+    monitor = BambuMonitor(
+        pushall_file=os.path.expanduser(DEFAULT_PUSHALL_FILE),
+        app_job_file=os.path.expanduser(DEFAULT_APP_JOB_FILE),
+    )
     poster = Poster(config["api_url"], config["token"], dry_run)
+    link = PrinterLink()
+    # 短時間の動作確認（--once）でも指示は受け取らない（実行の途中で終了しないように）
+    if config.get("command_token") and once_seconds is None:
+        runner = CommandRunner(
+            config,
+            monitor,
+            link,
+            CommandApi(config["api_url"], config["command_token"]),
+            stop,
+            handled_file=os.path.expanduser(DEFAULT_HANDLED_FILE),
+        )
+        threading.Thread(target=runner.run, name="bambu-command", daemon=True).start()
     attempt = 0
     last_reason = ""
 
     while not stop.is_set():
-        session = Session(config, monitor, poster, stop)
+        session = Session(config, monitor, poster, stop, link)
         try:
             reason = session.run(once_seconds)
             error: Optional[BaseException] = None
@@ -1046,7 +1477,7 @@ def describe_failure(reason: str, error: Optional[BaseException], refused: Optio
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Bambu Lab A1 mini の状態をローカルMQTTから読んで sekiso へ送る（読み取りのみ）"
+        description="Bambu Lab A1 mini の状態をローカルMQTTから読んで sekiso へ送り、印刷の指示を実行する"
     )
     parser.add_argument("--dry-run", action="store_true", help="読み取るだけで POST しない")
     parser.add_argument(

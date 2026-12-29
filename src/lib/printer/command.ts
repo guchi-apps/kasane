@@ -1,0 +1,109 @@
+/**
+ * 印刷の開始・停止の指示の決まり。DBには触らない。
+ *
+ * 指示は収集プログラムが1回だけ受け取る。期限（`COMMAND_TTL_MS`）を過ぎた指示は渡さず、開始の直前にも
+ * 許可を取り直させる。結果が分からないときは送り直さず「要確認」にする。
+ */
+import { cleanText } from "../filament/calc.ts";
+import { isActive, type PrinterView, type Snapshot } from "./state.ts";
+
+export const COMMAND_TTL_MS = 2 * 60_000;
+/** 指示を送ったあと、状態が変わるのを待つ時間 */
+export const CONFIRM_MS = 2 * 60_000;
+
+export type CommandKind = "start" | "stop";
+export type CommandStatus =
+  | "pending"
+  | "claimed"
+  | "sending"
+  | "sent"
+  | "confirmed"
+  | "failed"
+  | "canceled"
+  | "unknown";
+
+export type CommandRow = {
+  kind: string;
+  status: string;
+  expiresAt: Date;
+  sentAt: Date | null;
+};
+
+/** 画面に出す段階 */
+export type CommandPhase =
+  | "waiting"
+  | "transferring"
+  | "starting"
+  | "done"
+  | "needs_check"
+  | "failed"
+  | "expired"
+  | "canceled";
+
+export function commandPhase(command: CommandRow, now: Date): CommandPhase {
+  const expired = now.getTime() >= command.expiresAt.getTime();
+  switch (command.status) {
+    // 開始の許可（sending）を出していないので、期限を過ぎていれば何も始まっていない
+    case "pending":
+      return expired ? "expired" : "waiting";
+    case "claimed":
+      return expired ? "expired" : "transferring";
+    // 許可を出したあとに報告が無いものは、始まったかどうか分からない
+    case "sending":
+      return now.getTime() >= command.expiresAt.getTime() + CONFIRM_MS ? "needs_check" : "starting";
+    case "sent":
+      return now.getTime() >= (command.sentAt ?? command.expiresAt).getTime() + CONFIRM_MS ? "needs_check" : "starting";
+    case "confirmed":
+      return "done";
+    case "canceled":
+      return "canceled";
+    case "failed":
+      return "failed";
+    default:
+      return "needs_check";
+  }
+}
+
+export const isInFlight = (phase: CommandPhase) =>
+  phase === "waiting" || phase === "transferring" || phase === "starting";
+
+export function errorCodesOf(snapshot: Snapshot): string[] {
+  return [
+    ...(snapshot.errors.printError ? [snapshot.errors.printError.code] : []),
+    ...snapshot.errors.hms
+      .filter((item) => item.severity === "fatal" || item.severity === "serious")
+      .map((item) => item.code),
+  ];
+}
+
+/**
+ * プリンターが開始を受けられない理由。受けられるなら null。
+ * 停止・失敗の表示は次の印刷まで本体に残るので、「取り出した」で確認済みなら受ける。
+ */
+export function printerBlocker(view: PrinterView): string | null {
+  const { printer } = view;
+  // online は、最後の受信から180秒以内でプリンターに繋がっていること
+  if (!printer) return "プリンターの最新の状態が分かりません";
+  if (errorCodesOf(printer).length > 0) return "プリンターでエラーが出ています";
+  if (printer.state === "idle" || printer.state === "finished") return null;
+  if (printer.state === "failed") {
+    return view.acknowledged ? null : "停止した印刷を取り出して、ホームで「取り出した」を押してください";
+  }
+  return "プリンターが待機中ではありません";
+}
+
+/** 停止できるのは、直近に分かっている状態が印刷中のとき。受信が古くても指示は出せる（期限で無効になる） */
+export function stoppableJob(view: PrinterView): { name: string } | null {
+  const snapshot = view.printer ?? view.lastKnown;
+  return snapshot && isActive(snapshot.state) ? { name: snapshot.job.name ?? "" } : null;
+}
+
+/** 転送先で使うファイル名とジョブ名。`.gcode.3mf` でなければ null */
+export function printerFileName(path: string): { fileName: string; jobName: string } | null {
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  const match = /^(.*)\.gcode\.3mf$/i.exec(base);
+  if (!match) return null;
+  // パスの区切り・FTPやURLで意味を持つ文字・制御文字は置き換える
+  const stem = cleanText(match[1].replace(/[\\/:*?"<>|#%\u0000-\u001f\u007f]/g, "_"), 200).replace(/^\.+/, "");
+  return stem ? { fileName: `${stem}.gcode.3mf`, jobName: stem } : null;
+}
