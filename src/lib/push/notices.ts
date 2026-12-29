@@ -34,7 +34,10 @@ export function planNotices({ print, jobKey, ended, progress, newErrors, now }: 
   const scope = !print ? `idle:${now.toISOString()}` : jobKey ? `job:${jobKey}` : `print:${print.id}`;
   const path = print ? `/prints/${print.id}` : "/";
   const stopped = `印刷が停止しました${progress === null ? "" : `（${progress}%）`}`;
-  const body = [...(print ? [print.jobName] : []), ...describeErrors(newErrors)].join("・").slice(0, 500);
+  const name = print ? [print.jobName] : [];
+  const described = [...name, ...describeErrors(newErrors)].join("・");
+  // 説明を付けると長さを超えるときは、コードが欠けないように説明を外す
+  const body = (described.length <= 500 ? described : [...name, ...newErrors].join("・")).slice(0, 500);
   return {
     end:
       print && ended
