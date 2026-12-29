@@ -81,7 +81,8 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **作品の画面**（`src/app/(app)/works/`・`src/lib/works/`）: 手元にドライブは無いので、開発サーバーは
   `driveFileId` が `seed-` で始まるファイルに架空の箱（`dev-files.ts`）を返す（本番では無効）。ドライブの
   ファイルはメモリに溜めずに流す（本番のヒープ上限は128MB）。3MFの解析は `DOMParser` を使うので
-  Workerへ出せない。一覧は3Dモデルを読まず、`work_thumbnails` の画像を使う
+  Workerへ出せない。一覧は3Dモデルを読まず、`work_thumbnails` の画像を使う。ブラウザが描いた画像の受け付けは
+  `acceptsRendered()` で決める（`ensureThumbnail` の `null` は読み取り失敗も含むので、判定に使わない）
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
   改行を含む鍵はbase64にする
 - **プリンター**: DeskMini の `collector/`（Python。テストは `python3 -m unittest discover -s collector`）が
@@ -89,6 +90,11 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   状態と `prints` の書き込みは、差し引きと同じトランザクションになるように `filamentStore.update()` の中で行う。
   収集が途切れた印（`gap`）は全状態が届くまで持ち越す（再起動直後の `connected: false` で受信時刻が
   更新され、止まっていた間の完了を「いま完了した」と扱ってしまうため）
+- **印刷の記録とファイルの結び付け**（`src/lib/printer/match.ts`）: 自動で結ぶのは記録を作るときだけ。
+  続きの受信で照合し直すと、画面で選んだ・解除した結果が戻る
+- **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
+  ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
+  項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く
 - **アイコン**（`public/icon*`・`apple-icon.png`）は暫定。SVGから `rsvg-convert` で書き出している
 
 ## 依存関係の追加

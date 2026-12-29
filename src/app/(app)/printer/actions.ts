@@ -11,3 +11,13 @@ export async function acknowledgePrint(): Promise<void> {
   await printerStore.acknowledge();
   revalidatePath("/");
 }
+
+/** 印刷の記録に結び付けるファイルを変える。`fileId` の null は解除 */
+export async function setPrintFile(printId: number, fileId: number | null): Promise<void> {
+  const current = await getCurrentUser();
+  if (current.status !== "authenticated") return;
+  const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0;
+  if (!isId(printId) || (fileId !== null && !isId(fileId))) return;
+  await printerStore.setFile(printId, fileId);
+  revalidatePath("/");
+}

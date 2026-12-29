@@ -122,6 +122,7 @@ jobs:
       GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}
       DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
       PRINTER_INGEST_TOKEN: ${{ secrets.PRINTER_INGEST_TOKEN }}
+      AIDE_DATA_TOKEN: ${{ secrets.AIDE_DATA_TOKEN }}
 
     steps:
       - name: Checkout code
@@ -197,6 +198,7 @@ jobs:
       GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}
       DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
       PRINTER_INGEST_TOKEN: ${{ secrets.PRINTER_INGEST_TOKEN }}
+      AIDE_DATA_TOKEN: ${{ secrets.AIDE_DATA_TOKEN }}
 
     steps:
       - name: Checkout code
@@ -252,6 +254,7 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_KEY: ${{ env.GOOGLE_SERVICE_ACCOUNT_KEY }}
           DRIVE_FOLDER_ID: ${{ env.DRIVE_FOLDER_ID }}
           PRINTER_INGEST_TOKEN: ${{ env.PRINTER_INGEST_TOKEN }}
+          AIDE_DATA_TOKEN: ${{ env.AIDE_DATA_TOKEN }}
         run: |
           {
             printf '%s\n' "NODE_ENV=production" "PORT=3101"
@@ -264,6 +267,7 @@ jobs:
             printf '%s\n' "GOOGLE_SERVICE_ACCOUNT_KEY=${GOOGLE_SERVICE_ACCOUNT_KEY}"
             printf '%s\n' "DRIVE_FOLDER_ID=${DRIVE_FOLDER_ID}"
             printf '%s\n' "PRINTER_INGEST_TOKEN=${PRINTER_INGEST_TOKEN}"
+            printf '%s\n' "AIDE_DATA_TOKEN=${AIDE_DATA_TOKEN}"
           } | ssh -p "${SSH_PORT}" "${USERNAME}@${HOST}" env
 
       - name: Deploy and restart

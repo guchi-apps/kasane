@@ -1,14 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { printerStore } from "@/lib/printer/server";
 import { MAX_JOB_FILAMENT_BYTES, MAX_REPORT_BYTES } from "@/lib/printer/state";
-import { checkIngestToken } from "@/lib/printer/token";
+import { checkBearerToken } from "@/lib/printer/token";
 
 /**
  * 収集プログラムからの状態の受け口。`src/proxy.ts` のログインの確認から除外しているので、
  * **ここでトークンを確かめる。**
  */
 export async function POST(request: NextRequest) {
-  const check = checkIngestToken(request.headers.get("authorization"), process.env.PRINTER_INGEST_TOKEN);
+  const check = checkBearerToken(request.headers.get("authorization"), process.env.PRINTER_INGEST_TOKEN);
   if (check === "unconfigured") return NextResponse.json({ error: "not_configured" }, { status: 503 });
   if (check === "unauthorized") return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 

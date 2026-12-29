@@ -4,18 +4,38 @@ import { buildViews } from "@/lib/filament/calc";
 import { filamentStore } from "@/lib/filament/server";
 import { printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
-import { pickThumbnailSource, sourceKeyOf } from "@/lib/works/catalog";
+import { pickThumbnailSource, sortFiles, sourceKeyOf } from "@/lib/works/catalog";
 import { AutoRefresh } from "./printer/auto-refresh";
+import type { FileGroup } from "./printer/file-picker";
 import { PrintList } from "./printer/print-list";
 import { StatusCard } from "./printer/status-card";
 import { WorksList, type WorkCard } from "./works/works-list";
 
 // サムネイル本体は読まない。画像のURLに元ファイルと保存時刻の印を付けて、変わったら取り直させる
-async function listWorks(): Promise<WorkCard[]> {
-  const works = await prisma.work.findMany({
+function findWorks() {
+  return prisma.work.findMany({
     include: { files: true, thumbnail: { select: { updatedAt: true } } },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
+}
+
+type Works = Awaited<ReturnType<typeof findWorks>>;
+
+/** 印刷の記録に結び付けるファイルの候補。ドライブから消えたものも、過去の印刷のために選べる */
+function fileGroups(works: Works): FileGroup[] {
+  return works
+    .filter((work) => work.files.length > 0)
+    .map((work) => ({
+      workId: work.id,
+      workName: work.name,
+      files: sortFiles(work.files).map((file) => ({
+        id: file.id,
+        label: `${file.path.slice(file.path.lastIndexOf("/") + 1)}${file.present ? "" : "（ドライブに無し）"}`,
+      })),
+    }));
+}
+
+function workCards(works: Works): WorkCard[] {
   return works.map((work) => {
     const source = pickThumbnailSource(work.files);
     const version = source && `${sourceKeyOf(source)}-${work.thumbnail?.updatedAt.getTime() ?? 0}`;
@@ -41,7 +61,7 @@ export default async function HomePage() {
     printerStore.read(),
     printerStore.recentPrints(),
     filamentStore.read(),
-    listWorks(),
+    findWorks(),
   ]);
   const now = new Date();
   const spool = buildViews(document).find((item) => item.active);
@@ -53,10 +73,10 @@ export default async function HomePage() {
       <h1 className="sr-only">ホーム</h1>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <StatusCard view={buildView(record, now)} spool={spool} />
-        <PrintList prints={prints} usageKeys={usageKeys} now={now} />
+        <PrintList prints={prints} usageKeys={usageKeys} files={fileGroups(works)} now={now} />
       </div>
       <h2 className="mt-6 text-xl font-bold">作品</h2>
-      <WorksList works={works} />
+      <WorksList works={workCards(works)} />
     </>
   );
 }

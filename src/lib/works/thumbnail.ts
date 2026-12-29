@@ -26,7 +26,7 @@ export async function ensureThumbnail(workId: number, files: File[]): Promise<Ui
   return serially(async () => {
     const row = await prisma.workThumbnail.findUnique({ where: { workId } });
     if (row?.sourceKey === key) return row.data.length > 0 ? row.data : null;
-    // 元がSTLだけになった場合は、前の画像を使い続ける
+    // STLは、詳細画面が描き直した画像を送ってくるまで前の画像を出す
     if (file.type !== "3mf") return row && row.data.length > 0 ? row.data : null;
 
     let image: Buffer | null;

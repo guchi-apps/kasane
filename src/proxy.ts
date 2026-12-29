@@ -36,9 +36,9 @@ export default async function proxy(request: NextRequest) {
 
 export const config = {
   // **既定で全経路を保護し、ログイン前に要るものだけを除外する。** 画面やAPIを足したときに
-  // （api/printer/state は収集プログラム向けで、ルート側が専用のトークンを確かめる）
+  // （api/printer/state・api/internal/printer・api/aide-data はサーバー間の口で、ルート側が専用のトークンを確かめる）
   // 保護を付け忘れないため。public/ へファイルを足してログイン前に配るなら、ここへも足す。
   matcher: [
-    "/((?!_next/static/|_next/image$|login$|auth/(?:signin|callback|signout)$|api/app-version$|api/printer/state$|api/dev/login$|manifest\\.webmanifest$|favicon\\.ico$|icon\\.svg$|icon-192\\.png$|icon-512\\.png$|apple-icon\\.png$).*)",
+    "/((?!_next/static/|_next/image$|login$|auth/(?:signin|callback|signout)$|api/app-version$|api/printer/state$|api/internal/printer$|api/aide-data/(?:catalog|query)$|api/dev/login$|manifest\\.webmanifest$|favicon\\.ico$|icon\\.svg$|icon-192\\.png$|icon-512\\.png$|apple-icon\\.png$).*)",
   ],
 };

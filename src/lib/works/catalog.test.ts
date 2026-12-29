@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { listZipEntries } from "../drive/zip-entries.ts";
 import {
+  acceptsRendered,
   filterWorks,
   mergeFields,
   parseWorkFields,
@@ -38,6 +39,20 @@ test("サムネイルは現存する新しい3MF、無ければSTLから作る",
   assert.equal(pickThumbnailSource(files)?.id, 1);
   assert.equal(pickThumbnailSource(files.slice(1))?.id, 3);
   assert.equal(pickThumbnailSource([file(4, "sldprt", 1)]), null);
+});
+
+test("描いた画像は、3MFに画像が無いと確かめた後か、STLが変わった後だけ保存する", () => {
+  const source = { id: 1, md5: "new" };
+  const stored = (sourceKey: string, length: number) => ({ sourceKey, data: new Uint8Array(length) });
+  const threeMf = { ...source, type: "3mf" };
+  assert.equal(acceptsRendered(threeMf, null), false);
+  assert.equal(acceptsRendered(threeMf, stored("1:old", 0)), false);
+  assert.equal(acceptsRendered(threeMf, stored("1:new", 0)), true);
+  assert.equal(acceptsRendered(threeMf, stored("1:new", 1)), false);
+  const stl = { ...source, type: "stl" };
+  assert.equal(acceptsRendered(stl, null), true);
+  assert.equal(acceptsRendered(stl, stored("1:old", 1)), true);
+  assert.equal(acceptsRendered(stl, stored("1:new", 1)), false);
 });
 
 test("3D表示はスライス済みの3MFを後回しにする", () => {
