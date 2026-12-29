@@ -14,6 +14,7 @@
 		A04A42E3C70EC3AFC5E61724 /* SekisoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C75C2EC8FFB3E202817FFFAB /* SekisoApp.swift */; };
 		B4657F4C1D324C7988F33010 /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63378B57C5C4A358D2BFA2CD /* AppConfig.swift */; };
 		C0A954958FAAD6B70ECA84A5 /* WebViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54026333AD0DC526E02CD24D /* WebViewModel.swift */; };
+		E4B8F709A65740243CB7EAF8 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACF957F2D2D796CA00B9ED4E /* PushNotifications.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,9 +23,11 @@
 		56BB54F2B1542F1C17C87E23 /* NativeAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAuth.swift; sourceTree = "<group>"; };
 		63378B57C5C4A358D2BFA2CD /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
 		715FD0BB28DDB054E1766D99 /* PageViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageViewController.swift; sourceTree = "<group>"; };
+		ACF957F2D2D796CA00B9ED4E /* PushNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotifications.swift; sourceTree = "<group>"; };
 		AF3D9F2E074C1632479EFE14 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C75C2EC8FFB3E202817FFFAB /* SekisoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SekisoApp.swift; sourceTree = "<group>"; };
 		D40838466933079B94FB0819 /* Sekiso.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Sekiso.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DFD68331845D0C7C1DE9468F /* Sekiso.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Sekiso.entitlements; sourceTree = "<group>"; };
 		FB1CB142CE48E6FADDC21874 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -38,6 +41,8 @@
 				FB1CB142CE48E6FADDC21874 /* Info.plist */,
 				56BB54F2B1542F1C17C87E23 /* NativeAuth.swift */,
 				715FD0BB28DDB054E1766D99 /* PageViewController.swift */,
+				ACF957F2D2D796CA00B9ED4E /* PushNotifications.swift */,
+				DFD68331845D0C7C1DE9468F /* Sekiso.entitlements */,
 				C75C2EC8FFB3E202817FFFAB /* SekisoApp.swift */,
 				54026333AD0DC526E02CD24D /* WebViewModel.swift */,
 			);
@@ -135,6 +140,7 @@
 				1A33395D8967D0192B8CADB5 /* ContentView.swift in Sources */,
 				7FAD2900D38B94AF7F7CDC5F /* NativeAuth.swift in Sources */,
 				6B20E605CB8691E07DAD9784 /* PageViewController.swift in Sources */,
+				E4B8F709A65740243CB7EAF8 /* PushNotifications.swift in Sources */,
 				A04A42E3C70EC3AFC5E61724 /* SekisoApp.swift in Sources */,
 				C0A954958FAAD6B70ECA84A5 /* WebViewModel.swift in Sources */,
 			);
@@ -147,6 +153,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Sekiso/Sekiso.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Sekiso/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -163,6 +170,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Sekiso/Sekiso.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Sekiso/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

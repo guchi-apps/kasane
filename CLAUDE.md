@@ -148,6 +148,10 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **通知**（`src/lib/push/`・`public/sw.js`）: 遷移と同じトランザクションで `print_notices` に足し、応答を返したあとに
   送る。**二重に届かないことを優先し、送る前に `claimedAt` を付ける。** 届いたか分からない失敗（時間切れ）は
   送り直さない。通知の種類を足すときは `key` を印刷ごとに一意にする
+- **iOSアプリへの通知**（`src/lib/push/apns.ts`）: `push_subscriptions` の endpoint にAPNsのURLを置き、送る処理は
+  そのホストで振り分ける（鍵の列は空）。開発ビルドとTestFlightで接続先が違い、URLがその区別を持つ。
+  アプリとの受け渡し（`src/lib/push/native.ts` と `ios/Sekiso/PushNotifications.swift`）を変えるときは、
+  古い版のアプリからも開かれる（Web版は先に公開される）ので、前の形も受け付ける
 - **エラーの説明**（`src/lib/printer/error-guide.ts`）: ホームと通知で同じ表を使う。印刷エラーとHMSは表が別。
   コードの意味は `https://e.bambulab.com/query.php?lang=ja&d=030`（`030` はA1 mini）で確かめて足し、
   **文章は写さず自分の言葉で書く**。他機種の説明は流用しない。確かめられないコードは足さない（コードだけを出す）
@@ -157,7 +161,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   固定する要素は、タブの高さぶん上げる
 - **iOSアプリ**（`ios/`・[ios/README.md](ios/README.md)）: Web版を開くだけの薄いアプリ。Swiftを変えたら
   `ios/scripts/remote-build-check.sh` でビルドする。`target="_blank"`・ダウンロード・`confirm()`・写真の撮影は、
-  WKWebViewではアプリ側の実装が要る。Web側に新しい種類の操作（通知・別スキームなど）を足すときは確かめる
+  WKWebViewではアプリ側の実装が要る。Web側に新しい種類の操作（別スキームなど）を足すときは確かめる。
+  配布は本番デプロイの後に `ios-testflight.yml` が行う。アプリの中身になるフォルダを足したら、
+  `ios/scripts/testflight.mjs` の `APP_PATHS` にも足す（無いと、変えても配られない）
 
 ## 依存関係の追加
 
@@ -269,6 +275,7 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新
 - `version-tag-check.yml` … バージョンの上げ忘れをmain宛PRで落とす。**消さないこと**——
   初回の`main`マージが作った`vX.Y.Z`タグと同じバージョンのまま2回目のリリースを出すと、
   `deploy.yml`のタグ作成が落ちて本番デプロイが止まる（guchi-apps/issue-deck#2378）
+- `ios-testflight.yml`・`ios-testflight-trigger.yml` … iOSアプリの配布（[ios/README.md](ios/README.md)）。issue-deckを参照しない
 - `sync-secrets.yml` … 1Passwordから`.github/secrets-manifest.tsv`のとおりに同期する
 
 `claude-review-develop.yml` … `develop`宛PRのリスク判定・自動レビュー・自動マージ（上記）。

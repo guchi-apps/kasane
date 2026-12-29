@@ -7,8 +7,8 @@ import { after, beforeEach, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { addSpool } from "../filament/ops.ts";
 import { createFilamentStore } from "../filament/store.ts";
-import { createPushService, type PushMessage } from "../push/notices.ts";
-import type { PushResult } from "../push/send.ts";
+import { createPushService } from "../push/notices.ts";
+import type { PushMessage, PushResult } from "../push/send.ts";
 import { addPhoto } from "../results/photos.ts";
 import { MAX_PHOTOS_PER_PRINT } from "../results/results.ts";
 import { createCommandStore } from "./command-store.ts";
@@ -160,8 +160,8 @@ test("同じ名前のファイルが2件あれば空のまま", options, async (
 /** 端末を1台登録し、送った内容を集める */
 async function device(reply: () => PushResult = () => "sent") {
   const sent: PushMessage[] = [];
-  const service = createPushService(prisma!, async (_target, payload) => {
-    sent.push(JSON.parse(payload));
+  const service = createPushService(prisma!, async (_target, message) => {
+    sent.push(message);
     return reply();
   });
   await service.subscribe({ endpoint: "https://push.example.com/1", p256dh: "p", auth: "a" });

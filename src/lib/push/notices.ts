@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { describeErrors } from "../printer/error-guide.ts";
-import type { PushResult, PushTarget } from "./send.ts";
+import type { PushMessage, PushResult, PushTarget } from "./send.ts";
 
 /** これより古い未送信は送らない（復旧した直後に、終わった話が届くのを防ぐ） */
 const EXPIRES_MS = 60 * 60 * 1000;
@@ -96,13 +96,11 @@ export function parseSubscription(body: unknown): PushTarget | null {
   return { endpoint, p256dh, auth };
 }
 
-export type PushMessage = { title: string; body: string; path: string; tag: string };
-
-export function createPushService(prisma: PrismaClient, send: (target: PushTarget, payload: string) => Promise<PushResult>) {
+export function createPushService(prisma: PrismaClient, send: (target: PushTarget, message: PushMessage) => Promise<PushResult>) {
   /** すべての端末へ送り、失効した登録を消す */
   async function broadcast(message: PushMessage): Promise<Record<PushResult, number>> {
     const targets = await prisma.pushSubscription.findMany();
-    const results = await Promise.all(targets.map((target) => send(target, JSON.stringify(message))));
+    const results = await Promise.all(targets.map((target) => send(target, message)));
     const gone = targets.filter((_, index) => results[index] === "gone").map((target) => target.id);
     if (gone.length > 0) await prisma.pushSubscription.deleteMany({ where: { id: { in: gone } } });
     const count = { sent: 0, gone: 0, failed: 0, unknown: 0 };
