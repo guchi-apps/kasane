@@ -20,8 +20,10 @@ export type FileRow = {
   size: number;
   detail: string;
   present: boolean;
-  /** スライス済みの `.gcode.3mf`。「印刷する」を出す */
+  /** スライス済みの `.gcode.3mf` か、sekisoでのスライス結果があるもの。「印刷する」を出す */
   printable: boolean;
+  /** STL・STEP・未スライスの3MF。「スライスする」を出す */
+  sliceable: boolean;
 };
 
 const INPUT = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base";
@@ -342,13 +344,20 @@ export function WorkView({
                 ))}
               </div>
             </div>
+            {!files.some((file) => file.printable) && (
+              <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">
+                {files.some((file) => file.sliceable)
+                  ? "印刷するには、STL・STEP・3MFの「スライス」を押してください。"
+                  : "印刷するには、STL・STEP・3MFのいずれかをドライブに置いて取り込んでください。"}
+              </p>
+            )}
             <ul className="mt-2 divide-y divide-slate-200">
               {listed.map((file) => {
                 const viewable = VIEWABLE_TYPES.includes(file.type);
                 return (
                   <li
                     key={file.id}
-                    className={`-mx-4 flex items-center justify-between gap-2 px-4 py-2 ${file.id === selected?.id ? "bg-amber-50" : ""}`}
+                    className={`-mx-4 flex flex-wrap items-center justify-between gap-2 px-4 py-2 ${file.id === selected?.id ? "bg-amber-50" : ""}`}
                   >
                     <div className="min-w-0">
                       <p className="font-mono text-sm break-all">
@@ -363,10 +372,20 @@ export function WorkView({
                       </p>
                     </div>
                     {file.present && (
-                      <div className="flex shrink-0 gap-1.5">
+                      <div className="ml-auto flex shrink-0 gap-1.5">
                         {file.printable && (
                           <Link href={`/works/${workId}/print/${file.id}`} className={PRIMARY}>
                             印刷する
+                            <LinkPending />
+                          </Link>
+                        )}
+                        {file.sliceable && (
+                          <Link
+                            href={`/works/${workId}/slice/${file.id}`}
+                            className={BUTTON}
+                            aria-label={`${file.name} をスライスする`}
+                          >
+                            スライス
                             <LinkPending />
                           </Link>
                         )}

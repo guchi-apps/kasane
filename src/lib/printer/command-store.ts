@@ -24,7 +24,16 @@ import { buildView, type PrinterRecord } from "./state.ts";
 /** 指示を出せないとき。メッセージはそのまま画面へ出す */
 export class CommandError extends Error {}
 
-export type StartRequest = { fileId: number; jobName: string; md5: string; size: bigint; material: string };
+export type StartRequest = {
+  /** 印刷の記録を結ぶファイル。スライス結果を送るときは、その元ファイル */
+  fileId: number;
+  /** 転送する中身がスライス結果のときの、ドライブのファイルID */
+  sliceDriveFileId?: string | null;
+  jobName: string;
+  md5: string;
+  size: bigint;
+  material: string;
+};
 
 /** 収集が指示の受け口を最後に呼んだ時刻を持つ `app_settings` のキー */
 const SEEN_KEY = "printer_command_seen";
