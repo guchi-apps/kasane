@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { STOP_UNREACHABLE_NOTE } from "@/lib/printer/command";
 import { cancelPrintCommand, dismissPrintCommand, stopPrint } from "./actions";
 
 const BUTTON = "h-11 w-full rounded-lg border border-slate-300 bg-white text-sm disabled:opacity-50";
@@ -40,12 +41,26 @@ export function CommandButton({ id, action }: { id: number; action: "cancel" | "
 }
 
 /** 停止は確認を1回はさむ */
-export function StopButton({ name, printKey }: { name: string; printKey: string | null }) {
+export function StopButton({
+  name,
+  printKey,
+  unreachable,
+}: {
+  name: string;
+  printKey: string | null;
+  /** DeskMiniが指示を受け取っていない。押せるままにして、本体での操作を案内する */
+  unreachable: boolean;
+}) {
   // 画面は自動で新しくなるので、確認を出したときの印刷を覚えておく。途中で次の印刷に変わっても、それは止めない
   const [asking, setAsking] = useState<{ name: string; printKey: string | null } | null>(null);
   const { pending, run, message } = useCommand();
   return (
     <div className="mt-3">
+      {unreachable && (
+        <p role="alert" className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {STOP_UNREACHABLE_NOTE}
+        </p>
+      )}
       {asking ? (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3">
           <p className="text-sm break-words">

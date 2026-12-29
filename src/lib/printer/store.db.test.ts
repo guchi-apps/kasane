@@ -295,6 +295,7 @@ async function idle() {
   });
   const commands = createCommandStore(prisma!, filament!, printer!.read);
   const request = { fileId: file.id, jobName: "benchy", md5: "0".repeat(32), size: BigInt(1), material: "PLA" };
+  await commands.markSeen(later(0));
   return { commands, request, file };
 }
 const later = (seconds: number) => new Date(clock + seconds * 1000);
@@ -309,6 +310,21 @@ test("指示は1回だけ渡り、二重の開始は作れない", options, asyn
   const claimed = await Promise.all([commands.claim(later(1)), commands.claim(later(1))]);
   assert.equal(claimed.filter(Boolean).length, 1);
   assert.equal(await commands.claim(later(2)), null);
+});
+
+test("指示の受け取りが止まっていると開始できず、再開すれば開始できる", options, async () => {
+  const { commands, request } = await idle();
+  assert.equal(await commands.receiving(later(59)), true);
+  await send("IDLE", 0, { jobKey: null });
+  assert.equal(await commands.receiving(later(60)), false);
+  await assert.rejects(commands.createStart(request, 0, later(60)), /受け取っていません/);
+  await commands.markSeen(later(61));
+  const command = await commands.createStart(request, 0, later(62));
+  // 受け取った指示の実行中は取りに来ないので、途切れとは扱わない
+  await commands.claim(later(63));
+  assert.equal(await commands.receiving(later(150)), true);
+  await commands.result(command.id, "failed", "失敗", later(151));
+  assert.equal(await commands.receiving(later(151)), false);
 });
 
 test("期限を過ぎた指示は渡さず、開始も許可しない", options, async () => {
@@ -482,6 +498,8 @@ test("プレートを確かめたあとや指示のあとに別の印刷があ�
   const confirmed = await commands.lastPrintId();
   await send("RUNNING", 50);
   await send("FINISH", 100);
+  // 受信で時計が進むので、収集が指示を取りに来ていることを改めて記録する
+  await commands.markSeen(later(0));
   await assert.rejects(commands.createStart(request, confirmed, later(0)), /別の印刷がありました/);
   await assert.rejects(commands.createStart(request, Number.NaN, later(0)), /別の印刷がありました/);
   // 確かめ直せば出せる。手で登録した記録は数えない
