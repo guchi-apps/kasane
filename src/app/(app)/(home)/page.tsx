@@ -1,21 +1,28 @@
+import { cookies } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { buildViews } from "@/lib/filament/calc";
+import { formatDate } from "@/lib/filament/format";
 import { filamentStore } from "@/lib/filament/server";
 import { printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
-import { pickThumbnailSource, sortFiles, sourceKeyOf } from "@/lib/works/catalog";
+import { pickThumbnailSource, sortFiles, sourceKeyOf, summarizeFiles } from "@/lib/works/catalog";
 import { AutoRefresh } from "../printer/auto-refresh";
 import type { FileGroup } from "../printer/file-picker";
+import { formatDay } from "../printer/format";
 import { PrintList } from "../printer/print-list";
 import { StatusCard } from "../printer/status-card";
 import { Unrecorded } from "../prints/unrecorded";
+import { VIEW_COOKIE } from "../works/view";
 import { WorksList, type WorkCard } from "../works/works-list";
 
 // サムネイル本体は読まない。画像のURLに元ファイルと保存時刻の印を付けて、変わったら取り直させる
 function findWorks() {
   return prisma.work.findMany({
-    include: { files: true, thumbnail: { select: { updatedAt: true } } },
+    include: {
+      files: { include: { prints: { where: { status: "finished" }, select: { startedAt: true, endedAt: true } } } },
+      thumbnail: { select: { updatedAt: true } },
+    },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
 }
@@ -36,11 +43,14 @@ function fileGroups(works: Works): FileGroup[] {
     }));
 }
 
-function workCards(works: Works): WorkCard[] {
+function workCards(works: Works, now: Date): WorkCard[] {
+  const today = formatDay(now);
+  const day = (date: Date | null) => date && formatDate(formatDay(date), today);
   return works.map((work) => {
     const source = pickThumbnailSource(work.files);
     const version = source && `${sourceKeyOf(source)}-${work.thumbnail?.updatedAt.getTime() ?? 0}`;
     const { id, name, category, purpose, memo, printed } = work;
+    const { lastPrintedAt, printCount, updatedAt } = summarizeFiles(work.files);
     return {
       id,
       name,
@@ -48,6 +58,9 @@ function workCards(works: Works): WorkCard[] {
       purpose,
       memo,
       printed,
+      lastPrinted: day(lastPrintedAt),
+      printCount,
+      updated: day(updatedAt),
       thumbnail: version && `/api/works/${id}/thumbnail?v=${encodeURIComponent(version)}`,
     };
   });
@@ -70,6 +83,7 @@ export default async function HomePage() {
     prisma.print.count({ where: UNRECORDED }),
   ]);
   const now = new Date();
+  const view = (await cookies()).get(VIEW_COOKIE)?.value === "list" ? "list" : "grid";
   const spool = buildViews(document).find((item) => item.active);
   const usageKeys = new Set(document.spools.flatMap((item) => item.usages.flatMap((usage) => usage.jobKey ?? [])));
 
@@ -84,8 +98,7 @@ export default async function HomePage() {
           <PrintList prints={prints} usageKeys={usageKeys} files={fileGroups(works)} now={now} />
         </div>
       </div>
-      <h2 className="mt-6 text-xl font-bold">作品</h2>
-      <WorksList works={workCards(works)} />
+      <WorksList works={workCards(works, now)} initialView={view} />
     </>
   );
 }

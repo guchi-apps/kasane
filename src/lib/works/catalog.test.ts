@@ -8,6 +8,7 @@ import {
   renderedKeyOf,
   sourceKeyOf,
   filterWorks,
+  summarizeFiles,
   mergeFields,
   parseWorkFields,
   pickThumbnailSource,
@@ -105,4 +106,14 @@ test("3MFの中の画像を部分取得で取り出せる", async () => {
   assert.ok((await listZipEntries(data.length, read)).includes("3D/3dmodel.model"));
   const image = await extract3mfImage(data.length, read);
   assert.equal(image?.subarray(1, 4).toString(), "PNG");
+});
+
+test("リストの値は、全ファイルの印刷をまとめ、現存するファイルの更新日を使う", () => {
+  const day = (value: string) => new Date(`2026-${value}T12:00:00+09:00`);
+  const files = [
+    { present: true, modifiedAt: day("03-01"), prints: [{ startedAt: day("04-01"), endedAt: null }] },
+    { present: false, modifiedAt: day("09-01"), prints: [{ startedAt: day("05-01"), endedAt: day("05-02") }] },
+  ];
+  assert.deepEqual(summarizeFiles(files), { lastPrintedAt: day("05-02"), printCount: 2, updatedAt: day("03-01") });
+  assert.deepEqual(summarizeFiles([]), { lastPrintedAt: null, printCount: 0, updatedAt: null });
 });
