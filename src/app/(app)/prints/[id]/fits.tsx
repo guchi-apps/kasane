@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { formatMm, VERDICTS } from "@/lib/results/results";
 import { INPUT, LABEL } from "../../filament/ui";
 import { VerdictTag } from "../../fits/verdict-tag";
@@ -64,7 +64,15 @@ export function Fits({ printId, fits, partners }: { printId: number; fits: FitRo
           ))}
         </ul>
       )}
-      <form action={action} className="mt-2 space-y-3 rounded-lg bg-slate-100 p-3">
+      {/* action に渡すと完了後にフォームがリセットされ、追加に失敗したとき判定の表示が外れる */}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          startTransition(() => action(data));
+        }}
+        className="mt-2 space-y-3 rounded-lg bg-slate-100 p-3"
+      >
         <label className="block">
           <span className={LABEL}>相手</span>
           <input {...field("partner")} list="fit-partners" maxLength={60} placeholder="φ8 マグネット" autoComplete="off" />
