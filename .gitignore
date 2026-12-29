@@ -40,3 +40,6 @@ next-env.d.ts
 # 収集プログラム（collector/）
 /collector/.venv/
 __pycache__/
+
+# Xcodeの個人設定
+xcuserdata/

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isNativeAppRequest, NATIVE_AUTH_REDIRECT } from "@/lib/auth-native";
 import { getRequestOrigin, safeNextPath } from "@/lib/request-origin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -9,7 +10,10 @@ export async function GET(request: Request) {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
+      // iOSアプリには固定の戻り先を返す。許可リストはクエリまで一致を見るので、next はアプリが持つ
+      redirectTo: isNativeAppRequest(request.headers.get("user-agent"))
+        ? NATIVE_AUTH_REDIRECT
+        : `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
       skipBrowserRedirect: true,
     },
   });

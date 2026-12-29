@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { LinkPending } from "./link-pending";
+import { TabBar } from "./tab-bar";
 
 // ログイン後の画面は利用者とDBに依存する。指定しないと、ビルド時の事前描画でページがDBを読みに行く。
 export const dynamic = "force-dynamic";
@@ -25,11 +26,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <>
       <header className="bg-slate-900 pt-[env(safe-area-inset-top)] text-white">
         <nav className="mx-auto flex max-w-5xl items-center justify-between px-4">
-          <Link href="/" className="relative py-3 text-lg font-bold">
+          <Link href="/" className="relative flex items-center gap-2 py-3 text-lg font-bold">
+            {/* eslint-disable-next-line @next/next/no-img-element -- 静的なSVGで、最適化の対象が無い */}
+            <img src="/sekiso-icon.svg" alt="" width={26} height={26} />
             sekiso
             <LinkPending place="nav" />
           </Link>
-          <div className="flex">
+          {/* スマホの幅では、下のタブ（tab-bar.tsx）が同じ移動先を持つ */}
+          <div className="flex max-sm:hidden">
             <Link href="/fits" className="relative px-2 py-3 text-sm text-slate-200 hover:text-white">
               はめ合い
               <LinkPending place="nav" />
@@ -45,7 +49,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </div>
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-5xl px-4 py-6 max-sm:pb-[calc(5rem+env(safe-area-inset-bottom))]">{children}</main>
+      <TabBar />
     </>
   );
 }
