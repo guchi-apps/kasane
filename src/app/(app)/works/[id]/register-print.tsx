@@ -37,7 +37,10 @@ export function RegisterPrint({
   const [pending, start] = useTransition();
 
   // 縦に並ぶ画面では、押したボタンより下に開くので見える位置へ送る
-  useEffect(() => form.current?.scrollIntoView({ block: "nearest" }), []);
+  // 戻り値を返さない。Chromeの scrollIntoView はPromiseを返し、Reactが後始末の関数として呼んで落ちる
+  useEffect(() => {
+    form.current?.scrollIntoView({ block: "nearest" });
+  }, []);
 
   const submit = () =>
     start(async () => {

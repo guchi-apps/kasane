@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { isOutcome, OUTCOMES } from "@/lib/results/results";
 import { saveResult, skipResult, type ActionState } from "./actions";
 import { Choices } from "./choices";
@@ -27,7 +27,15 @@ export function ResultForm({
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4">
-      <form action={action} onSubmit={() => setEdited(false)}>
+      {/* action に渡すと完了後にフォームがリセットされ、ラジオボタンの表示が保存前へ戻る */}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          setEdited(false);
+          startTransition(() => action(data));
+        }}
+      >
         <h2 className="mb-2 font-bold">出来</h2>
         <Choices
           name="outcome"
