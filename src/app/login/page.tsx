@@ -14,7 +14,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center">
-        <h1 className="text-2xl font-bold">sekiso</h1>
+        {/* eslint-disable-next-line @next/next/no-img-element -- 静的なSVGで、最適化の対象が無い */}
+        <img src="/sekiso-icon.svg" alt="" width={80} height={80} className="mx-auto" />
+        <h1 className="mt-3 text-2xl font-bold">sekiso</h1>
         <p className="mt-2 text-sm text-slate-600">3Dプリントの作品とフィラメントの記録</p>
         {message && (
           <p role="alert" className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">

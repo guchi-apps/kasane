@@ -9,10 +9,10 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "sekiso", statusBarStyle: "default" },
   icons: {
     icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/sekiso-icon.svg", type: "image/svg+xml" },
+      { url: "/sekiso-icon-192.png", sizes: "192x192", type: "image/png" },
     ],
-    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/sekiso-apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 

@@ -9,6 +9,19 @@
 このリポジトリは issue-deck の「新規アプリを立ち上げる」が作成し、CI・デプロイ・
 マルチエージェント運用の雛形をコミットした状態で始まっています。
 
+## アイコン
+
+元は `public/sekiso-icon.svg`。PNG（192・512・180と、iOSの1024）は角丸を外して書き出し、アルファを落とす。
+
+```bash
+sed 's/ rx="192"//' public/sekiso-icon.svg > /tmp/square.svg
+rsvg-convert -w 512 -h 512 /tmp/square.svg | convert png:- -alpha remove -alpha off -strip PNG24:public/sekiso-icon-512.png
+```
+
+## iOSアプリ
+
+`ios/` にWeb版を開くだけのアプリがある（[ios/README.md](ios/README.md)）。
+
 ## 開発
 
 ```bash
