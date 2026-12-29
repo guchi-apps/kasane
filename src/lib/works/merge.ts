@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { mergeFields, WorkError } from "./catalog.ts";
+import { mergeKeep } from "./keep.ts";
 import { dissolveLonely } from "./sets.ts";
 
 /** source の全ファイル（見つからないものを含む）を target へ移し、source を消す。元に戻せない。 */
@@ -22,7 +23,13 @@ export async function mergeWorks(prisma: PrismaClient, targetId: number, sourceI
     await tx.work.update({
       where: { id: targetId },
       // 移したファイルの名前に引きずられて、次の取り込みで作品名・分類が変わらないようにする
-      data: { ...mergeFields(target, source), setKey, nameEdited: true, categoryEdited: true },
+      data: {
+        ...mergeFields(target, source),
+        keep: mergeKeep(target.keep, source.keep),
+        setKey,
+        nameEdited: true,
+        categoryEdited: true,
+      },
     });
     await tx.work.delete({ where: { id: sourceId } });
     if (setKey !== null) await dissolveLonely(tx, setKey);

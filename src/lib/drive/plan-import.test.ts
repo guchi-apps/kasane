@@ -90,6 +90,7 @@ test("2回続けて取り込んでも増えない", () => {
     updates: [],
     missingIds: [],
     workUpdates: [],
+    arrivedWorkIds: [],
     sliceChecks: [],
   });
 });
@@ -190,4 +191,31 @@ test("作成日時が未保存のファイルは、中身が同じでも埋め�
   assert.equal(plan.updates[0]?.data.driveCreatedAt, createdAt);
   assert.equal(plan.updates[0]?.contentChanged, false);
   assert.equal(planImport(works, [{ ...file, driveCreatedAt: createdAt }], entries).updates.length, 0);
+});
+
+test("ファイルが加わった作品と、消えたファイルが戻った作品を知らせる", () => {
+  const at = new Date("2026-02-01T00:00:00Z");
+  const entry = (driveFileId: string, name: string, md5: string) => ({
+    driveFileId, segments: [name], md5, size: 1, modifiedAt: at,
+  });
+  const work = (id: number, name: string) => ({ id, name, category: "", nameEdited: false, categoryEdited: false });
+  const file = (id: number, workId: number, path: string, present: boolean) => ({
+    id, workId, driveFileId: `f${id}`, path, type: "stl", version: null, md5: `m${id}`, size: 1, modifiedAt: at,
+    sliced: false, present,
+  });
+  const works = [work(1, "箱"), work(2, "棚"), work(3, "皿"), work(4, "蓋")];
+  const files = [
+    file(1, 1, "箱.stl", true),
+    file(2, 2, "棚.stl", false),
+    file(3, 3, "皿.stl", false),
+    file(4, 4, "蓋.stl", true),
+  ];
+  const plan = planImport(works, files, [
+    entry("f1", "箱.stl", "m1"),
+    entry("new", "箱_v2.stl", "x"), // 版の追加
+    entry("f2", "棚.stl", "m2"), // ゴミ箱から戻した
+    entry("again", "皿.stl", "y"), // 同じ名前で入れ直した
+    entry("f4", "蓋.stl", "changed"), // 上書きだけ
+  ]);
+  assert.deepEqual(plan.arrivedWorkIds.sort(), [1, 2, 3]);
 });

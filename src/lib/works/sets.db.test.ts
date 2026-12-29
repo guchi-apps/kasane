@@ -63,3 +63,12 @@ test("2点のセットの相手と統合すると、セットは解消する", o
   await mergeWorks(prisma!, a, b);
   assert.deepEqual(await keys([a]), [null]);
 });
+
+test("仕分けの違う作品を統合すると、未整理に戻る", options, async () => {
+  const [a, b, c] = await create(3);
+  await prisma!.work.updateMany({ where: { id: { in: [b, c] } }, data: { keep: "discard" } });
+  await mergeWorks(prisma!, b, c);
+  assert.equal((await prisma!.work.findUnique({ where: { id: b } }))?.keep, "discard");
+  await mergeWorks(prisma!, a, b);
+  assert.equal((await prisma!.work.findUnique({ where: { id: a } }))?.keep, null);
+});

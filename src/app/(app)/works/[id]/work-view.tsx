@@ -3,6 +3,9 @@
 import { startTransition, useActionState, useState } from "react";
 import { ModelViewer } from "@/components/model-viewer";
 import { NO_CATEGORY, VIEWABLE_TYPES, type WorkFields } from "@/lib/works/catalog";
+import type { Keep } from "@/lib/works/keep";
+import { IntentLink } from "../../link-pending";
+import { KeepButtons } from "../keep-buttons";
 import { mergeWork, updateWork, type ActionState } from "./actions";
 import { PhotoGallery, type WorkPhoto } from "./photo-gallery";
 import { RegisterPrint } from "./register-print";
@@ -201,6 +204,7 @@ function MergeForm({
 export function WorkView({
   workId,
   work,
+  keep,
   files,
   initialFileId,
   thumbnailUrl,
@@ -215,6 +219,7 @@ export function WorkView({
 }: {
   workId: number;
   work: WorkFields;
+  keep: Keep | null;
   files: FileRow[];
   initialFileId: number | null;
   /** initialFileIdのファイルを描いた画像の送り先。要らなければ null */
@@ -260,6 +265,15 @@ export function WorkView({
             統合
           </button>
         </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <KeepButtons workId={workId} name={work.name} keep={keep} />
+        {keep === "discard" && (
+          <IntentLink href="/works/tidy?keep=discard" className="text-sm text-blue-700 underline">
+            ドライブから消すファイルを見る
+          </IntentLink>
+        )}
       </div>
 
       <div className="mt-3 grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
