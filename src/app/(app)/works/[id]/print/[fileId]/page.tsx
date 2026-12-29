@@ -111,7 +111,8 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
               残量が足りない見込みです。途中でフィラメントが無くなるかもしれません。
             </p>
           )}
-          <PrintForm fileId={file.id} md5={info.md5} lastPrint={lastPrint} blocker={blocker} />
+          {/* 画面は自動で新しくなる。ファイルの中身が変わったら、フォームを作り直して確認を取り直す */}
+          <PrintForm key={info.md5} fileId={file.id} md5={info.md5} lastPrint={lastPrint} blocker={blocker} />
         </div>
       </div>
     </>
