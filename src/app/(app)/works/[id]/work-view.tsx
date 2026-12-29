@@ -4,6 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { ModelViewer } from "@/components/model-viewer";
 import { NO_CATEGORY, VIEWABLE_TYPES, type WorkFields } from "@/lib/works/catalog";
+import type { SlicePhase } from "@/lib/slice/slice";
 import type { Keep } from "@/lib/works/keep";
 import { IntentLink } from "../../link-pending";
 import { KeepButtons } from "../keep-buttons";
@@ -24,6 +25,16 @@ export type FileRow = {
   printable: boolean;
   /** STL・STEP・未スライスの3MF。「スライスする」を出す */
   sliceable: boolean;
+  /** 画面から頼んだスライスの状態。頼んでいなければ null */
+  slicePhase: SlicePhase | null;
+};
+
+/** 一覧に出すスライスの印。できたものは「印刷する」が出るので付けない */
+const SLICE_BADGES: Partial<Record<SlicePhase, [string, string]>> = {
+  waiting: ["受け取り待ち", "bg-slate-200 text-slate-800"],
+  slicing: ["スライス中", "bg-teal-100 text-teal-900"],
+  failed: ["スライス失敗", "bg-red-100 text-red-800"],
+  lost: ["スライス失敗", "bg-red-100 text-red-800"],
 };
 
 const INPUT = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base";
@@ -354,6 +365,7 @@ export function WorkView({
             <ul className="mt-2 divide-y divide-slate-200">
               {listed.map((file) => {
                 const viewable = VIEWABLE_TYPES.includes(file.type);
+                const badge = file.slicePhase && SLICE_BADGES[file.slicePhase];
                 return (
                   <li
                     key={file.id}
@@ -364,6 +376,9 @@ export function WorkView({
                         {file.name}
                         {file.id === newestId && (
                           <span className="ml-2 rounded-md bg-amber-400 px-1.5 py-0.5 font-sans text-xs font-bold">最新</span>
+                        )}
+                        {badge && (
+                          <span className={`ml-2 rounded-md px-1.5 py-0.5 font-sans text-xs font-bold ${badge[1]}`}>{badge[0]}</span>
                         )}
                       </p>
                       <p className="text-xs text-slate-600">

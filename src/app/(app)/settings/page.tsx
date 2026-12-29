@@ -5,6 +5,7 @@ import { APP_CHANGELOG } from "@/lib/changelog";
 import { prisma } from "@/lib/db";
 import { apnsConfigured, pushPublicKey } from "@/lib/push/server";
 import { MAX_TOTAL_PHOTO_BYTES } from "@/lib/results/results";
+import { SlicerStatus } from "../slicer-status";
 import { DriveImportSection } from "./drive-import-section";
 import { PushSettings } from "./push-settings";
 
@@ -45,6 +46,12 @@ export default async function SettingsPage() {
       </section>
 
       <DriveImportSection />
+
+      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+        <h2 className="font-semibold">画面からのスライス</h2>
+        <p className="mt-1 mb-3 text-sm text-slate-600">STL・STEP・3MFを、作品の画面からの依頼でスライスします。</p>
+        <SlicerStatus now={new Date()} />
+      </section>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="font-semibold">印刷した物の写真</h2>

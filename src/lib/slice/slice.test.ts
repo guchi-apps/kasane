@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isSliceable, LOST_MS, parseSliceOptions, parseSliceReport, slicePhase, sliceResultPath } from "./slice.ts";
+import {
+  HEARTBEAT_LOST_MS,
+  isSliceable,
+  LOST_MS,
+  parseSliceOptions,
+  parseSliceReport,
+  slicePhase,
+  slicerState,
+  sliceResultPath,
+  SLICER_QUIET_MS,
+  sliceSteps,
+} from "./slice.ts";
 import { printSource } from "./target.ts";
 
 const now = new Date("2026-09-21T12:00:00+09:00");
@@ -9,6 +20,7 @@ const MD5 = "a".repeat(32);
 const slice = {
   status: "done",
   claimedAt: null,
+  heartbeatAt: null,
   sourceMd5: MD5,
   driveFileId: "result-1",
   md5: "b".repeat(32),
@@ -41,6 +53,30 @@ test("元のファイルが変わった結果は古い。返ってこない依�
   const running = { ...slice, status: "running", claimedAt: now };
   assert.equal(slicePhase(running, MD5, now), "slicing");
   assert.equal(slicePhase(running, MD5, new Date(now.getTime() + LOST_MS + 1)), "lost");
+});
+
+test("処理中の応答が途切れたら、30分待たずに失敗とみなす", () => {
+  const running = { ...slice, status: "running", claimedAt: now, heartbeatAt: now };
+  assert.equal(slicePhase(running, MD5, new Date(now.getTime() + HEARTBEAT_LOST_MS)), "slicing");
+  assert.equal(slicePhase(running, MD5, new Date(now.getTime() + HEARTBEAT_LOST_MS + 1)), "lost");
+});
+
+test("段階: 失敗した所に印を付け、分からなければ出さない", () => {
+  assert.deepEqual(sliceSteps("waiting", null), ["done", "todo", "todo", "todo"]);
+  assert.deepEqual(sliceSteps("slicing", null), ["done", "current", "todo", "todo"]);
+  assert.deepEqual(sliceSteps("slicing", "slicing"), ["done", "done", "current", "todo"]);
+  assert.deepEqual(sliceSteps("failed", "saving"), ["done", "done", "done", "failed"]);
+  assert.deepEqual(sliceSteps("lost", "fetching"), ["done", "failed", "todo", "todo"]);
+  assert.equal(sliceSteps("failed", null), null);
+});
+
+test("スライサーの状態: 応答が無くても、処理中なら止まっているとみなさない", () => {
+  const quiet = now.getTime() - SLICER_QUIET_MS - 1;
+  assert.equal(slicerState({ seenAt: null, driveReady: null, busy: false }, now), "stopped");
+  assert.equal(slicerState({ seenAt: quiet, driveReady: true, busy: false }, now), "stopped");
+  assert.equal(slicerState({ seenAt: quiet, driveReady: null, busy: true }, now), "running");
+  assert.equal(slicerState({ seenAt: now.getTime(), driveReady: false, busy: false }, now), "unready");
+  assert.equal(slicerState({ seenAt: now.getTime(), driveReady: true, busy: false }, now), "running");
 });
 
 test("送る中身: 最新のスライス結果があるときだけ印刷できる", () => {

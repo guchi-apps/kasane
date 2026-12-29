@@ -8,7 +8,6 @@ import json
 import logging
 import os
 import re
-import resource
 import shutil
 import subprocess
 import zipfile
@@ -104,8 +103,9 @@ def library_path(studio: str, extra: Optional[str]) -> str:
     return ":".join(path for path in paths if path)
 
 
-def _limit_memory() -> None:
-    resource.setrlimit(resource.RLIMIT_DATA, (MEMORY_LIMIT, MEMORY_LIMIT))
+def limited(args: list) -> list:
+    """メモリの上限を付けて動かす。応答を送るスレッドがあるので、固まりうる `preexec_fn` は使わない。"""
+    return ["prlimit", f"--data={MEMORY_LIMIT}:{MEMORY_LIMIT}", "--", *args]
 
 
 def child_env(libraries: str) -> Dict[str, str]:
@@ -119,8 +119,7 @@ def run_slicer(args: list, studio: str, work: str, libs: Optional[str], timeout:
     with open(os.path.join(work, "slicer.log"), "wb") as log:
         try:
             done = subprocess.run(
-                args, env=env, cwd=work, stdout=log, stderr=subprocess.STDOUT,
-                timeout=timeout, preexec_fn=_limit_memory,
+                limited(args), env=env, cwd=work, stdout=log, stderr=subprocess.STDOUT, timeout=timeout
             )
         except subprocess.TimeoutExpired:
             raise SliceError(f"{int(timeout // 60)}分以内にスライスが終わりませんでした")
@@ -234,14 +233,12 @@ def convert_step(gmsh: str, work: str, source: str, libs: Optional[str], timeout
     # 曲面は1周あたり72分割。既定のままだと、円が目に見える多角形になる
     args = [gmsh, source, "-2", "-setnumber", "Mesh.MeshSizeFromCurvature", "72", "-format", "stl", "-bin", "-o", output]
     env = child_env(libs or "")
+    if shutil.which(gmsh) is None:
+        raise SliceError("STEPを変換する道具（gmsh）がsubpcに入っていません")
     try:
-        done = subprocess.run(
-            args, env=env, cwd=work, capture_output=True, timeout=timeout, preexec_fn=_limit_memory
-        )
+        done = subprocess.run(limited(args), env=env, cwd=work, capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise SliceError("STEPの変換が時間内に終わりませんでした")
-    except FileNotFoundError:
-        raise SliceError("STEPを変換する道具（gmsh）がsubpcに入っていません")
     if done.returncode != 0 or not os.path.exists(output):
         raise SliceError("STEPファイルを読み取れませんでした")
     return output

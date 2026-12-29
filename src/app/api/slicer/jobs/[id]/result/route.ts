@@ -14,6 +14,7 @@ async function verify(report: SliceReport, material: string): Promise<SliceRepor
     ok: false,
     message: message.slice(0, 200),
     driveFileId: report.driveFileId,
+    stage: "saving",
   });
   try {
     const info = await loadPrintInfo({ driveFileId: report.driveFileId, type: "3mf", md5: report.md5 });
