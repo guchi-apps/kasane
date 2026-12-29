@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { matchesPublicKey } from "@/lib/push/device";
 import { sendTestNotice } from "./actions";
 
 type Device = "checking" | "unsupported" | "needs_install" | "off" | "on";
@@ -8,7 +9,7 @@ type Device = "checking" | "unsupported" | "needs_install" | "off" | "on";
 const BUTTON = "h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold disabled:opacity-50";
 const PRIMARY = "h-11 rounded-lg bg-slate-900 px-4 text-sm font-bold text-white disabled:opacity-50";
 
-async function detect(): Promise<Device> {
+async function detect(publicKey: string): Promise<Device> {
   if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)) {
     // iPhone・iPadのSafariは、ホーム画面に追加したアプリにだけ通知の機能を出す
     const ios = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -16,7 +17,9 @@ async function detect(): Promise<Device> {
   }
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
-  return subscription && Notification.permission === "granted" ? "on" : "off";
+  if (!subscription || Notification.permission !== "granted") return "off";
+  // 前の鍵の購読には届かないので、登録し直せるように「オフ」とする
+  return matchesPublicKey(subscription.options.applicationServerKey, publicKey) ? "on" : "off";
 }
 
 const send = (method: "POST" | "DELETE", body: unknown) =>
@@ -29,13 +32,13 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
 
   useEffect(() => {
     let active = true;
-    detect()
+    detect(publicKey)
       .catch(() => "unsupported" as const)
       .then((value) => active && setDevice(value));
     return () => {
       active = false;
     };
-  }, []);
+  }, [publicKey]);
 
   const run = (task: () => Promise<string | null>) =>
     start(async () => {
@@ -51,7 +54,11 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
       await navigator.serviceWorker.register("/sw.js");
       const registration = await navigator.serviceWorker.ready;
       // 前の鍵で作った購読が残っていると作り直せないので、先に外す
-      await (await registration.pushManager.getSubscription())?.unsubscribe();
+      const old = await registration.pushManager.getSubscription();
+      if (old) {
+        if (!(await send("DELETE", { endpoint: old.endpoint })).ok) return "この端末を登録できませんでした";
+        await old.unsubscribe();
+      }
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: publicKey,

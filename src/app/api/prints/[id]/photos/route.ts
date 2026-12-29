@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { stripJpegMetadata } from "@/lib/results/jpeg";
-import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_PRINT, MAX_TOTAL_PHOTO_BYTES } from "@/lib/results/results";
+import { addPhoto } from "@/lib/results/photos";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_PRINT } from "@/lib/results/results";
 
 const fail = (status: number, message: string) => NextResponse.json({ message }, { status });
 
@@ -20,15 +21,9 @@ export async function POST(request: NextRequest, { params }: RouteContext<"/api/
   if (!data) return fail(400, "写真を読み取れませんでした");
 
   const printId = Number((await params).id);
-  const print = Number.isSafeInteger(printId)
-    ? await prisma.print.findUnique({ where: { id: printId }, select: { _count: { select: { photos: true } } } })
-    : null;
-  if (!print) return fail(404, "印刷の記録が見つかりません");
-  if (print._count.photos >= MAX_PHOTOS_PER_PRINT) return fail(409, `写真は${MAX_PHOTOS_PER_PRINT}枚までです`);
-  const total = await prisma.printPhoto.aggregate({ _sum: { size: true } });
-  if ((total._sum.size ?? 0) + data.length > MAX_TOTAL_PHOTO_BYTES) {
-    return fail(409, "写真の保存容量がいっぱいです。要らない写真を削除してください");
-  }
-  await prisma.printPhoto.create({ data: { printId, data, size: data.length } });
+  const result = Number.isSafeInteger(printId) ? await addPhoto(prisma, printId, data) : "not_found";
+  if (result === "not_found") return fail(404, "印刷の記録が見つかりません");
+  if (result === "print_full") return fail(409, `写真は${MAX_PHOTOS_PER_PRINT}枚までです`);
+  if (result === "total_full") return fail(409, "写真の保存容量がいっぱいです。要らない写真を削除してください");
   return new Response(null, { status: 204 });
 }

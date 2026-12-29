@@ -9,6 +9,8 @@ import { addSpool } from "../filament/ops.ts";
 import { createFilamentStore } from "../filament/store.ts";
 import { createPushService, type PushMessage } from "../push/notices.ts";
 import type { PushResult } from "../push/send.ts";
+import { addPhoto } from "../results/photos.ts";
+import { MAX_PHOTOS_PER_PRINT } from "../results/results.ts";
 import { createPrinterStore } from "./store.ts";
 
 const url = process.env.PRINTER_TEST_DATABASE_URL;
@@ -194,6 +196,46 @@ test("エラーは同じ印刷の同じコードで1回、停止と同時なら�
   assert.deepEqual(sent.slice(2).map(({ title, body }) => [title, body]), [
     ["印刷が停止しました（42%）", "benchy・0700_1000"],
   ]);
+});
+
+test("終わりが知らせ済みでも新しいエラーは送り、届き直した同じエラーは送らない", options, async () => {
+  const { sent, deliver } = await device();
+  const [a, b] = [0x03004001, 0x05008002];
+  for (const error of [a, a, b]) {
+    await send("RUNNING", 30);
+    await send("FAILED", 42, { error });
+    await deliver();
+  }
+  assert.deepEqual(sent.map(({ title, body }) => [title, body]), [
+    ["印刷が停止しました（42%）", "benchy・0300_4001"],
+    ["プリンターでエラーが出ています", "benchy・0500_8002"],
+  ]);
+});
+
+test("造形の識別子が途中で届いても、同じエラーは1回だけ", options, async () => {
+  const { sent, deliver } = await device();
+  const error = 0x03004001;
+  await send("RUNNING", 10, { jobKey: null });
+  await send("PAUSE", 20, { jobKey: null, error });
+  await send("RUNNING", 20);
+  await send("PAUSE", 20, { error });
+  await deliver();
+  assert.equal(sent.length, 1);
+});
+
+test("写真を同時に送っても、枚数と合計容量の上限を超えない", options, async () => {
+  const create = () => prisma!.print.create({ data: { jobName: "benchy", status: "finished", startedAt: new Date(clock) } });
+  const [a, b, c] = [await create(), await create(), await create()];
+  const data = new Uint8Array(10);
+  const saved = (results: string[]) => results.filter((result) => result === "saved").length;
+  const many = await Promise.all(Array.from({ length: MAX_PHOTOS_PER_PRINT + 3 }, () => addPhoto(prisma!, a.id, data)));
+  assert.equal(saved(many), MAX_PHOTOS_PER_PRINT);
+  assert.equal(await prisma!.printPhoto.count(), MAX_PHOTOS_PER_PRINT);
+  // 残り1枚分の容量へ、別々の印刷から同時に送る
+  const max = (MAX_PHOTOS_PER_PRINT + 1) * data.length;
+  const total = await Promise.all([b, c].map((print) => addPhoto(prisma!, print.id, data, max)));
+  assert.deepEqual(total.sort(), ["saved", "total_full"]);
+  assert.equal(await addPhoto(prisma!, c.id + 1000, data), "not_found");
 });
 
 test("収集が止まっていた間に終わった印刷と、古い未送信は知らせない", options, async () => {

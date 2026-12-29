@@ -15,7 +15,7 @@ const EXPIRES_MS = 60 * 60 * 1000;
 export type NoticeInput = {
   /** いまの遷移で終わった・印刷中の記録。印刷と関係なく出たエラーでは null */
   print: { id: number; jobName: string } | null;
-  /** 造形の識別子（読めたときだけ）。同じ造形の完了が届き直して記録が増えても、完了の知らせは1つにする */
+  /** 造形の識別子（読めたときだけ）。同じ造形が届き直して記録が増えても、同じ知らせは1つにする */
   jobKey: string | null;
   ended: "finished" | "stopped" | null;
   progress: number | null;
@@ -30,7 +30,7 @@ export function planNotices({ print, jobKey, ended, progress, newErrors, now }: 
   end: NoticeRow | null;
   errors: NoticeRow[];
 } {
-  const scope = print ? `print:${print.id}` : `idle:${now.toISOString()}`;
+  const scope = !print ? `idle:${now.toISOString()}` : jobKey ? `job:${jobKey}` : `print:${print.id}`;
   const path = print ? `/prints/${print.id}` : "/";
   const stopped = `印刷が停止しました${progress === null ? "" : `（${progress}%）`}`;
   const body = [...(print ? [print.jobName] : []), ...newErrors].join("・").slice(0, 500);
@@ -38,7 +38,7 @@ export function planNotices({ print, jobKey, ended, progress, newErrors, now }: 
     end:
       print && ended
         ? {
-            key: `${jobKey ? `job:${jobKey}` : scope}:end`,
+            key: `${scope}:end`,
             title: ended === "finished" ? "印刷が終わりました" : stopped,
             body,
             path,
@@ -62,12 +62,16 @@ export async function recordNotices(tx: Prisma.TransactionClient, input: NoticeI
   const rows = end ? [end, ...errors] : errors;
   if (rows.length === 0) return;
   const existing = await tx.printNotice.findMany({
-    where: { key: { in: rows.map((row) => row.key) } },
-    select: { key: true },
+    where: { OR: [{ key: { in: rows.map((row) => row.key) } }, ...(input.print ? [{ path: rows[0].path }] : [])] },
+    select: { key: true, path: true },
   });
-  const known = new Set(existing.map((row) => row.key));
-  const fresh = rows.filter((row) => !known.has(row.key));
-  const sending = end ?? fresh[0];
+  // 造形の識別子は印刷の途中で届くことがあり、キーの前半が変わる。同じ印刷の中では種類だけで比べる
+  const kind = (key: string) => key.match(/:(end|error:[^:]*)$/)?.[1];
+  const isKnown = (row: NoticeRow) =>
+    existing.some((old) => old.key === row.key || (input.print && old.path === row.path && kind(old.key) === kind(row.key)));
+  const fresh = rows.filter((row) => !isKnown(row));
+  // 終わりの知らせが新しければそれ（先頭にある）。知らせ済みなら、新しいエラーを送る
+  const sending = fresh[0];
   await tx.printNotice.createMany({
     data: fresh.map((row) => ({ ...row, createdAt: input.now, claimedAt: row === sending ? null : input.now })),
     skipDuplicates: true,
