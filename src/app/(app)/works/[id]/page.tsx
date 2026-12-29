@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -16,7 +15,7 @@ import {
 } from "@/lib/works/catalog";
 import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
-import { LinkPending } from "../../link-pending";
+import { WorksListLink } from "../list-link";
 import { formatDay } from "../../printer/format";
 
 export const metadata: Metadata = { title: "作品 | sekiso" };
@@ -91,10 +90,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link href="/" className="text-slate-600 hover:underline">
-          ‹ 作品一覧
-          <LinkPending />
-        </Link>
+        <WorksListLink />
       </p>
       <WorkView
         workId={id}

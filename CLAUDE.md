@@ -79,6 +79,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   見える）。ホームは `(app)/(home)/` にある（ホームの枠が他の画面に出ないようにするため）。件数で増える一覧の
   リンクは `link-pending.tsx` の `IntentLink` を使う。ホームの `router.refresh()`（15秒ごと）は見えている
   リンクの先読みをすべてやり直し、そのたびに `proxy.ts` がSupabaseへ確認しに行く
+- **作品一覧へ戻る**（`works/list-link.tsx`）: 絞り込みはホームのURLに持ち、直前の値をタブ内に覚えて
+  「‹ 作品一覧」の行き先にする。`loading.tsx` のある画面へは、Linkの `#ハッシュ` で目的の位置へ移動できない
+  （Next.js 16は読み込み中の枠に移動先が無いとハッシュを捨てる）。中身の表示後に `scrollIntoView()` する
 - **DB**: テーブルを足したら `pnpm db:migrate:dev` でマイグレーションを作り、画面の確認に要るデータを
   `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
 - **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、
