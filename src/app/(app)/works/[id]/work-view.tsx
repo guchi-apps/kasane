@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { ModelViewer } from "@/components/model-viewer";
 import { NO_CATEGORY, VIEWABLE_TYPES, type WorkFields } from "@/lib/works/catalog";
 import { mergeWork, updateWork, type ActionState } from "./actions";
@@ -75,8 +75,16 @@ function EditForm({
     onChange: (event: { target: { value: string } }) => setValues({ ...values, [key]: event.target.value }),
   });
 
+  // form の action に渡すと完了後にフォームがリセットされ、保存に失敗したとき「印刷したことがある」の表示が編集前へ戻る
   return (
-    <form action={action} className={`${PANEL} space-y-3 text-sm`}>
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className={`${PANEL} space-y-3 text-sm`}
+    >
       <label className="block">
         作品名
         <input {...text("name")} required maxLength={255} />

@@ -84,6 +84,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、
   ドライブのAPIはGETだけ）。エラー文言・ログにフォルダID・ファイルID・メールアドレスを出さない。
   作品名・分類を編集する処理は `nameEdited` / `categoryEdited` を立てる（立てないと次の取り込みで戻る）
+- **制御されたラジオ・チェックボックスを持つフォーム**は `<form action>` に渡さない。React 19は完了後にフォームを
+  リセットするので、保存に失敗すると表示だけが前の値へ戻り、state とずれる。`onSubmit` で `preventDefault` し、
+  `startTransition` から action を呼ぶ（`result-form.tsx`）
 - **作品の画面**（`src/app/(app)/works/`・`src/lib/works/`）: 手元にドライブは無いので、開発サーバーは
   `driveFileId` が `seed-` で始まるファイルに架空の箱（`dev-files.ts`）を返す（本番では無効）。ドライブの
   ファイルはメモリに溜めずに流す（本番のヒープ上限は128MB）。3MFの解析は `DOMParser` を使うので
