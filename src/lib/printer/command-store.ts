@@ -70,14 +70,17 @@ export function createCommandStore(
     async createStop(now = new Date()) {
       const job = stoppableJob(buildView(await readPrinter(), now));
       if (!job) throw new CommandError("印刷中ではありません");
+      const { name: jobName, printKey } = job;
+      if (!printKey) throw new CommandError("止める印刷を見分けられません。少し待ってやり直すか、プリンター本体で止めてください");
       return filament.update(async (_document, tx) => {
         const previous = await tx.printCommand.findFirst({ where: { kind: "stop" }, orderBy: { id: "desc" } });
-        if (previous && isInFlight(commandPhase(previous, now))) return previous;
+        if (previous?.printKey === printKey && isInFlight(commandPhase(previous, now))) return previous;
         return tx.printCommand.create({
           data: {
             kind: "stop",
             status: "pending",
-            jobName: job.name,
+            jobName,
+            printKey,
             createdAt: now,
             expiresAt: new Date(now.getTime() + COMMAND_TTL_MS),
           },

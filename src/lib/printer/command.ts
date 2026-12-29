@@ -46,8 +46,10 @@ export function commandPhase(command: CommandRow, now: Date): CommandPhase {
     // 開始の許可（sending）を出していないので、期限を過ぎていれば何も始まっていない
     case "pending":
       return expired ? "expired" : "waiting";
+    // 停止は許可を取らずに送るので、受け取ったまま報告が無ければ、止まったかどうか分からない
     case "claimed":
-      return expired ? "expired" : "transferring";
+      if (!expired) return "transferring";
+      return command.kind === "stop" ? "needs_check" : "expired";
     // 許可を出したあとに報告が無いものは、始まったかどうか分からない
     case "sending":
       return now.getTime() >= command.expiresAt.getTime() + CONFIRM_MS ? "needs_check" : "starting";
@@ -93,9 +95,11 @@ export function printerBlocker(view: PrinterView): string | null {
 }
 
 /** 停止できるのは、直近に分かっている状態が印刷中のとき。受信が古くても指示は出せる（期限で無効になる） */
-export function stoppableJob(view: PrinterView): { name: string } | null {
+export function stoppableJob(view: PrinterView): { name: string; printKey: string | null } | null {
   const snapshot = view.printer ?? view.lastKnown;
-  return snapshot && isActive(snapshot.state) ? { name: snapshot.job.name ?? "" } : null;
+  return snapshot && isActive(snapshot.state) 
+    ? { name: snapshot.job.name ?? "", printKey: snapshot.job.printKey ?? null }
+    : null;
 }
 
 /** 転送先で使うファイル名とジョブ名。`.gcode.3mf` でなければ null */

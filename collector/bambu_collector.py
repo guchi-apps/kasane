@@ -55,6 +55,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ElementTree
 import zipfile
 from typing import Any, Callable, Dict, Optional, Sequence
@@ -341,6 +342,7 @@ def build_payload(
     report: Optional[Dict[str, Any]],
     last_message_at: Optional[datetime.datetime],
     job_filament: Optional[Dict[str, Any]] = None,
+    print_key: Optional[str] = None,
 ) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
         "connected": connected,
@@ -354,6 +356,9 @@ def build_payload(
         # 3mf から読めたときだけ。読めていないときは項目ごと省く
         if job_filament is not None:
             payload["job_filament"] = job_filament
+        # 動いている印刷があるときだけ
+        if print_key is not None:
+            payload["print_key"] = print_key
     return payload
 
 
@@ -404,6 +409,10 @@ class BambuMonitor:
         #: いまの（直近の）造形。開始を検出するたびに作り直す
         self._job: Optional[Dict[str, Any]] = None
         self._job_active = False
+        #: 動いている印刷1回ごとの番号。停止の相手を見分ける（同じ名前の次の印刷を止めないため）
+        self.print_key: Optional[str] = None
+        self._sent_print_key: Optional[str] = None
+        self._print_percent: Optional[float] = None
         #: 3mf から読めたこの造形の使用量。読めるまで、また造形が変わるまでは None
         self.job_filament: Optional[Dict[str, Any]] = None
         self._sent_job_filament: Optional[Dict[str, Any]] = None
@@ -430,13 +439,15 @@ class BambuMonitor:
                 return "プリンターでエラーが出ています"
         return None
 
-    def is_printing(self, job_name: str) -> bool:
-        """指定した造形（名前が空ならどれでも）が動いているか。"""
+    def is_printing(self, print_key: str) -> bool:
+        """指定した印刷がいま動いているか。接続し直して全状態を受け取るまでは、分からないので False。"""
         with self._lock:
-            if self.report.get("gcode_state") not in STOPPABLE_GCODE_STATES:
-                return False
-            raw = self.report.get("subtask_name") or self.report.get("gcode_file") or ""
-            return not job_name or normalize_name(str(raw)) == normalize_name(job_name)
+            return (
+                self.full_received
+                and self.report.get("gcode_state") in STOPPABLE_GCODE_STATES
+                and bool(print_key)
+                and self.print_key == print_key
+            )
 
     def expect_app_job(self, name: str, filaments: list) -> None:
         with self._lock:
@@ -584,6 +595,7 @@ class BambuMonitor:
             return self.full_received and (
                 significant_view(self.report) != self._sent_view
                 or self.job_filament != self._sent_job_filament
+                or self.print_key != self._sent_print_key
             )
 
     def snapshot(self, mqtt_connected: bool) -> Dict[str, Any]:
@@ -591,13 +603,14 @@ class BambuMonitor:
         with self._lock:
             connected = mqtt_connected and self.full_received
             return build_payload(
-                connected, dict(self.report), self.last_message_at, self.job_filament
+                connected, dict(self.report), self.last_message_at, self.job_filament, self.print_key
             )
 
     def mark_sent(self) -> None:
         with self._lock:
             self._sent_view = significant_view(self.report)
             self._sent_job_filament = self.job_filament
+            self._sent_print_key = self.print_key
 
     # ---- 造形ごとの使用量（3mf）
 
@@ -612,6 +625,7 @@ class BambuMonitor:
         app = self._app_job
         if state not in ACTIVE_GCODE_STATES:
             self._job_active = False
+            self.print_key = None
             # 始まった造形が終わったか、開始を送っても始まらなかったら捨てる
             if app and isinstance(state, str) and (app["started"] or self._now() - app["at"] > APP_JOB_WAIT_SECONDS):
                 self._app_job = None
@@ -621,7 +635,9 @@ class BambuMonitor:
         name = raw_name.strip() if isinstance(raw_name, str) else ""
         if not name:
             return
-        if self._job_active and self._job is not None and self._job["name"] == name:
+        same = self._job_active and self._job is not None and self._job["name"] == name
+        self._track_print_key_locked(same)
+        if same:
             return
         self._job_active = True
         started = datetime.datetime.fromtimestamp(self._now(), JST).isoformat(timespec="seconds")
@@ -639,6 +655,21 @@ class BambuMonitor:
             self.job_filament = {"job_key": self._job["key"], "name": name, "filaments": app["filaments"]}
             app["started"] = True
             self._save_app_job()
+
+    def _track_print_key_locked(self, same: bool) -> None:
+        """印刷が変わったら番号を作り直す。終わりを受け取れないまま同じ名前の次の印刷に
+        なっていることがあるので、進捗が戻ったときも別の印刷とみなす。
+        """
+        percent = self.report.get("mc_percent")
+        # 準備中の進捗は、前の印刷の値が残っていることがあるので使わない
+        if self.report.get("gcode_state") not in ("RUNNING", "PAUSE") or not isinstance(percent, (int, float)):
+            percent = None
+        restarted = percent is not None and self._print_percent is not None and percent < self._print_percent
+        if not same or restarted or self.print_key is None:
+            self.print_key = uuid.uuid4().hex
+            self._print_percent = None
+        if percent is not None:
+            self._print_percent = percent
 
     def take_fetch_request(self) -> Optional[Dict[str, str]]:
         """3mf を読みに行くべきなら、その造形の `key` と `name` を返す（読み込み中は返さない）。"""
@@ -1130,8 +1161,8 @@ class CommandRunner:
 
     def _stop_print(self, command: Dict[str, Any], deadline: float) -> None:
         self._check(deadline)
-        if not self._monitor.is_printing(str(command.get("job_name") or "")):
-            raise CommandFailed("止める対象の印刷は動いていません")
+        if not self._monitor.is_printing(str(command.get("print_key") or "")):
+            raise CommandFailed("止める対象の印刷が動いているか確かめられませんでした")
         self._send("stop", STOP_MESSAGE)
         LOGGER.info("Bambu: 印刷の停止を指示しました")
 

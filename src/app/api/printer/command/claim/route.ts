@@ -13,6 +13,7 @@ export async function POST(request: NextRequest) {
       id: command.id,
       kind: command.kind,
       job_name: command.jobName,
+      print_key: command.printKey,
       // 時計のずれに左右されないように、期限は残り秒数で渡す
       expires_in: Math.floor((command.expiresAt.getTime() - now.getTime()) / 1000),
       md5: command.md5,

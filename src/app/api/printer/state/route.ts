@@ -34,6 +34,7 @@ export async function POST(request: NextRequest) {
       lastMessageAt: body.last_message_at,
       report: report ?? null,
       jobFilament,
+      printKey: body.print_key,
     });
     // 収集側を待たせないように、応答を返してから送る
     after(deliverNotices);

@@ -21,6 +21,13 @@ test("期限を過ぎた指示は、許可を出す前なら期限切れ、出�
   assert.equal(commandPhase(command("sending"), at(240)), "needs_check");
 });
 
+test("受け取ったまま報告が無い停止は、止まったか分からないので要確認", () => {
+  const stop = (status: string) => command(status, { kind: "stop" });
+  assert.equal(commandPhase(stop("claimed"), at(119)), "transferring");
+  assert.equal(commandPhase(stop("claimed"), at(120)), "needs_check");
+  assert.equal(commandPhase(stop("pending"), at(120)), "expired");
+});
+
 test("送ったあと状態が変わらなければ要確認", () => {
   const sent = command("sent", { sentAt: at(30) });
   assert.equal(commandPhase(sent, at(149)), "starting");

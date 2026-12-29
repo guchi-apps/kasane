@@ -796,13 +796,52 @@ class CommandRunnerTest(unittest.TestCase):
         api, _ = self.run_command(self.command(), link=_Link(self.monitor, ok=False))
         self.assertEqual(api.results(), ["unknown"])
 
-    def test_stops_only_the_named_print(self):
-        self.monitor.handle_message(_message(gcode_state="RUNNING", subtask_name="other"))
-        api, link = self.run_command(self.command(kind="stop"))
+    def printing(self, state="RUNNING", percent=50):
+        self.monitor.handle_message(_message(gcode_state=state, subtask_name="sample", mc_percent=percent))
+        return self.monitor.snapshot(True).get("print_key")
+
+    def test_stops_only_the_instructed_print(self):
+        first = self.printing()
+        self.assertTrue(first)
+        self.assertEqual(self.printing("PAUSE", 60), first)
+        # 指示を待つあいだに終わり、同じ名前の次の印刷が始まった
+        self.assertIsNone(self.printing("FINISH", 100))
+        second = self.printing("PREPARE", 100)
+        self.assertNotEqual(second, first)
+        api, link = self.run_command(self.command(kind="stop", print_key=first))
         self.assertEqual(link.sent, [])
         self.assertEqual(api.results(), ["failed"])
-        _, link = self.run_command(self.command(id=2, kind="stop", job_name="other"))
+        # 準備中に残っていた進捗から戻っても、同じ印刷
+        self.assertEqual(self.printing("RUNNING", 0), second)
+        _, link = self.run_command(self.command(id=2, kind="stop", print_key=second))
         self.assertEqual(link.sent, ["stop"])
+
+    def test_does_not_stop_the_next_print_after_missing_the_end(self):
+        first = self.printing(percent=90)
+        self.monitor.new_session()
+        # 全状態を受け取り直すまでは、古い状態で判断しない
+        _, link = self.run_command(self.command(kind="stop", print_key=first))
+        self.assertEqual(link.sent, [])
+        self.monitor.handle_message(
+            _message(**_full_report(gcode_state="RUNNING", subtask_name="sample", mc_percent=3))
+        )
+        self.assertNotEqual(self.monitor.print_key, first)
+        _, link = self.run_command(self.command(id=2, kind="stop", print_key=first))
+        self.assertEqual(link.sent, [])
+
+    def test_can_stop_the_same_print_after_reconnecting(self):
+        key = self.printing(percent=40)
+        self.monitor.new_session()
+        self.monitor.handle_message(
+            _message(**_full_report(gcode_state="RUNNING", subtask_name="sample", mc_percent=41))
+        )
+        _, link = self.run_command(self.command(kind="stop", print_key=key))
+        self.assertEqual(link.sent, ["stop"])
+
+    def test_does_not_stop_without_a_print_key(self):
+        self.printing()
+        _, link = self.run_command(self.command(kind="stop"))
+        self.assertEqual(link.sent, [])
 
     def test_app_job_uses_the_uploaded_usage_without_reading_the_sd_card(self):
         path = os.path.join(self.directory.name, "app-job.json")
