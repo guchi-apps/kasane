@@ -15,6 +15,7 @@ import {
   sortFiles,
   sourceKeyOf,
   summarizeFiles,
+  thumbnailUrlOf,
 } from "@/lib/works/catalog";
 import { AutoRefresh } from "../printer/auto-refresh";
 import type { FileGroup } from "../printer/file-picker";
@@ -22,7 +23,7 @@ import { formatDay } from "../printer/format";
 import { PrintList } from "../printer/print-list";
 import { StatusCard } from "../printer/status-card";
 import { Unrecorded } from "../prints/unrecorded";
-import { VIEW_COOKIE } from "../works/view";
+import { SORT_COOKIE, VIEW_COOKIE } from "../works/view";
 import { WorksList, type WorkCard } from "../works/works-list";
 
 // サムネイル本体は読まない。画像のURLに元ファイルと保存時刻の印を付けて、変わったら取り直させる
@@ -55,9 +56,16 @@ function fileGroups(works: Works): FileGroup[] {
 function workCards(works: Works, now: Date): WorkCard[] {
   const today = formatDay(now);
   const day = (date: Date | null) => date && formatDate(formatDay(date), today);
-  return works.map((work) => {
+  const summaries = works.map((work) => ({ work, summary: summarizeFiles(work.files) }));
+  // 「最新」は、いちばん新しい作成日と同じ日に作られたファイルを持つ作品すべて
+  const newest = summaries
+    .flatMap(({ summary }) => (summary.createdAt ? formatDay(summary.createdAt) : []))
+    .sort()
+    .at(-1);
+  const members = new Map<number, number>();
+  for (const { setKey } of works) if (setKey !== null) members.set(setKey, (members.get(setKey) ?? 0) + 1);
+  return summaries.map(({ work, summary }) => {
     const source = pickThumbnailSource(work.files);
-    const version = source && `${sourceKeyOf(source)}-${work.thumbnail?.updatedAt.getTime() ?? 0}`;
     const { id, name, category, purpose, memo, printed } = work;
     const drawn = pickViewFile(work.files);
     const draw =
@@ -70,7 +78,7 @@ function workCards(works: Works, now: Date): WorkCard[] {
             redraw: needsRedraw(source, drawn, work.thumbnail?.sourceKey ?? null),
           }
         : null;
-    const { lastPrintedAt, printCount, updatedAt } = summarizeFiles(work.files);
+    const { createdAt, lastPrintedAt, printCount, updatedAt } = summary;
     return {
       draw,
       id,
@@ -82,7 +90,11 @@ function workCards(works: Works, now: Date): WorkCard[] {
       lastPrinted: day(lastPrintedAt),
       printCount,
       updated: day(updatedAt),
-      thumbnail: version && `/api/works/${id}/thumbnail?v=${encodeURIComponent(version)}`,
+      createdAt: createdAt?.getTime() ?? null,
+      created: day(createdAt),
+      newest: createdAt !== null && formatDay(createdAt) === newest,
+      setSize: work.setKey === null ? 0 : (members.get(work.setKey) ?? 0),
+      thumbnail: thumbnailUrlOf(id, work.files, work.thumbnail),
     };
   });
 }
@@ -104,7 +116,9 @@ export default async function HomePage() {
     prisma.print.count({ where: UNRECORDED }),
   ]);
   const now = new Date();
-  const view = (await cookies()).get(VIEW_COOKIE)?.value === "list" ? "list" : "grid";
+  const cookieStore = await cookies();
+  const view = cookieStore.get(VIEW_COOKIE)?.value === "list" ? "list" : "grid";
+  const sort = cookieStore.get(SORT_COOKIE)?.value === "name" ? "name" : "created";
   const spool = buildViews(document).find((item) => item.active);
   const usageKeys = new Set(document.spools.flatMap((item) => item.usages.flatMap((usage) => usage.jobKey ?? [])));
 
@@ -119,7 +133,7 @@ export default async function HomePage() {
           <PrintList prints={prints} usageKeys={usageKeys} files={fileGroups(works)} now={now} />
         </div>
       </div>
-      <WorksList works={workCards(works, now)} initialView={view} />
+      <WorksList works={workCards(works, now)} initialView={view} initialSort={sort} />
     </>
   );
 }

@@ -61,6 +61,17 @@ try {
     });
   }
 
+  // 作成日の並びと部品セットの確認用（架空）。クリップと部品を1組にする
+  const createdAt = { "seed-1": "2026-07-01", "seed-2": "2026-08-10", "seed-3": "2026-09-20", "seed-4": "2026-09-20" };
+  for (const [driveFileId, date] of Object.entries(createdAt)) {
+    const driveCreatedAt = new Date(`${date}T12:00:00+09:00`);
+    await prisma.workFile.update({ where: { driveFileId }, data: { driveCreatedAt } });
+  }
+  await prisma.work.updateMany({
+    where: { files: { some: { driveFileId: { in: ["seed-3", "seed-4"] } } } },
+    data: { setKey: 1 },
+  });
+
   // 画面確認用のフィラメント（架空）。使用中・計量あり・残りわずか・使い切りの4つの状態を置く
   const spools = [
     { id: "seed-white", name: "サンプル PLA (ホワイト)", material: "PLA", color: "#F4F4F2", tareG: 152 },

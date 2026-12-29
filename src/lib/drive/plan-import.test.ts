@@ -168,3 +168,26 @@ test("更新されたファイルは行を増やさず書き換え、3MFはス�
   assert.equal(store.files.length, 3);
   assert.equal(store.files[1].md5, "changed");
 });
+
+test("作成日時が未保存のファイルは、中身が同じでも埋める", () => {
+  const createdAt = new Date("2026-02-01T00:00:00Z");
+  const entries = [{ driveFileId: "a", segments: ["箱.stl"], md5: "m", size: 1, createdAt, modifiedAt: createdAt }];
+  const works = [{ id: 1, name: "箱", category: "", nameEdited: false, categoryEdited: false }];
+  const file = {
+    id: 1,
+    workId: 1,
+    driveFileId: "a",
+    path: "箱.stl",
+    type: "stl",
+    version: null,
+    md5: "m",
+    size: 1,
+    modifiedAt: createdAt,
+    sliced: false,
+    present: true,
+  };
+  const plan = planImport(works, [file], entries);
+  assert.equal(plan.updates[0]?.data.driveCreatedAt, createdAt);
+  assert.equal(plan.updates[0]?.contentChanged, false);
+  assert.equal(planImport(works, [{ ...file, driveCreatedAt: createdAt }], entries).updates.length, 0);
+});

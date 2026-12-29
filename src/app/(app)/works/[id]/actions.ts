@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { parseWorkFields, WorkError } from "@/lib/works/catalog";
 import { mergeWorks } from "@/lib/works/merge";
+import { addToSet, removeFromSet } from "@/lib/works/sets";
 import { isOutcome, parsePrintDate, printDateColumns, ResultError } from "@/lib/results/results";
 
 export type ActionState = { error: string | null; done: number };
@@ -49,6 +50,17 @@ export async function mergeWork(targetId: number, previous: ActionState, form: F
     if (!Number.isSafeInteger(sourceId) || sourceId <= 0) throw new WorkError("統合する作品を選んでください");
     await mergeWorks(prisma, targetId, sourceId);
   });
+}
+
+export async function addParts(workId: number, previous: ActionState, form: FormData) {
+  return run(previous, async () => {
+    const ids = form.getAll("partId").map(Number);
+    await addToSet(prisma, workId, ids.filter((id) => Number.isSafeInteger(id) && id > 0));
+  });
+}
+
+export async function removePart(partId: number, previous: ActionState) {
+  return run(previous, () => removeFromSet(prisma, partId));
 }
 
 /** プリンターが記録しなかった印刷を手で登録する。写真は、返した記録へ画面から送る。フィラメントは引かない */
