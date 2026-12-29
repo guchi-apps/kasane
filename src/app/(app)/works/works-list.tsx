@@ -1,24 +1,24 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState, type SyntheticEvent } from "react";
+import { useEffect, useState } from "react";
 import { filterWorks, NO_CATEGORY, type ListWork, type PrintFilter } from "@/lib/works/catalog";
 import { IntentLink } from "../link-pending";
+import { stopDrawing, type DrawJob } from "./render-queue";
+import { WorkThumbnail } from "./work-thumbnail";
 
-export type WorkCard = ListWork & { id: number; thumbnail: string | null };
+export type WorkCard = ListWork & {
+  id: number;
+  thumbnail: string | null;
+  /** 画像が無い・古いときに、ブラウザで描くファイル。描けなければ null */
+  draw: (DrawJob & { redraw: boolean }) | null;
+};
 
 const PRINT_FILTERS: [PrintFilter, string][] = [
   ["all", "すべて"],
   ["printed", "印刷済み"],
   ["unprinted", "未印刷"],
 ];
-
-// 画像がまだ無い作品は読み込みに失敗する。壊れた画像の印を出さず、下の方眼だけにする
-const hide = (event: SyntheticEvent<HTMLImageElement>) => (event.currentTarget.style.display = "none");
-// 画面が操作できるようになる前に失敗した分は onError が呼ばれないので、ここで隠す
-const hideIfBroken = (image: HTMLImageElement | null) => {
-  if (image?.complete && !image.naturalWidth) image.style.display = "none";
-};
 
 const chip = (on: boolean) =>
   `shrink-0 rounded-full border px-3 py-1.5 text-sm ${
@@ -45,6 +45,8 @@ export function WorksList({ works }: { works: WorkCard[] }) {
   for (const work of works) counts.set(work.category, (counts.get(work.category) ?? 0) + 1);
   const categories = [...counts].sort(([a], [b]) => a.localeCompare(b, "ja"));
   const shown = filterWorks(works, { query, category, print });
+  // ホームを離れたら、描いている途中の読み込みをやめる
+  useEffect(() => stopDrawing, []);
 
   return (
     <>
@@ -102,22 +104,7 @@ export function WorksList({ works }: { works: WorkCard[] }) {
           {shown.map((work) => (
             <li key={work.id} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
               <IntentLink href={`/works/${work.id}`} place="cover" className="relative block">
-                <div className="relative aspect-square bg-[#252b33] bg-[linear-gradient(#3a424d_1px,transparent_1px),linear-gradient(90deg,#3a424d_1px,transparent_1px)] bg-[size:20%_20%]">
-                  {work.thumbnail && (
-                    // 認証の要る画像なので、next/image の最適化は通さない。読めない場合は下の方眼だけになる
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      // 画像が変わったら要素を作り直し、隠した状態を持ち越さない
-                      key={work.thumbnail}
-                      ref={hideIfBroken}
-                      onError={hide}
-                      src={work.thumbnail}
-                      alt=""
-                      loading="lazy"
-                      className="absolute inset-0 size-full object-contain"
-                    />
-                  )}
-                </div>
+                <WorkThumbnail thumbnail={work.thumbnail} draw={work.draw} />
                 <div className="px-2.5 py-2">
                   <p className="truncate text-sm font-bold">{work.name}</p>
                   <p className="flex justify-between gap-2 text-xs text-slate-600">

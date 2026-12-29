@@ -68,6 +68,25 @@ export const isThumbnailCurrent = (source: KeyFile, drawn: KeyFile, stored: Stor
   stored.data.length > 0 &&
   (stored.sourceKey === sourceKeyOf(source) || stored.sourceKey === renderedKeyOf(source, drawn));
 
+/** 一覧でブラウザが画像を描くファイルの上限。超える分は詳細を開いたときに描く。 */
+export const MAX_LIST_DRAW_BYTES = 20 * 1024 * 1024;
+
+/**
+ * 一覧で、画像の取得に成功しても描き直すか（古い画像が返る場合）。
+ * 画像が返らない場合は、読み込みの失敗を見て描くのでここでは扱わない。
+ * 元が3MFに変わった直後は、サーバーが中の画像を取り出すので描かない。
+ */
+export function needsRedraw(
+  source: Pick<SourceFile, "id" | "md5" | "type">,
+  drawn: KeyFile,
+  storedKey: string | null,
+): boolean {
+  if (storedKey === null || storedKey === sourceKeyOf(source) || storedKey === renderedKeyOf(source, drawn)) {
+    return false;
+  }
+  return source.type !== "3mf" || isStoredFor(storedKey, source);
+}
+
 /**
  * ブラウザが描いた画像を保存してよいか。3MFは、中に画像が無いと確かめて記録した後だけ
  * （読み取りに失敗しただけのときは、次の表示で3MFを読み直せるように保存しない）。

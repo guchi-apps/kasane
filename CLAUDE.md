@@ -90,8 +90,10 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **作品の画面**（`src/app/(app)/works/`・`src/lib/works/`）: 手元にドライブは無いので、開発サーバーは
   `driveFileId` が `seed-` で始まるファイルに架空の箱（`dev-files.ts`）を返す（本番では無効）。ドライブの
   ファイルはメモリに溜めずに流す（本番のヒープ上限は128MB）。3MFの解析は `DOMParser` を使うので
-  Workerへ出せない。一覧は3Dモデルを読まず、`work_thumbnails` の画像を使う。ブラウザが描いた画像の受け付けは
-  `acceptsRendered()` で決める（`ensureThumbnail` の `null` は読み取り失敗も含むので、判定に使わない）。
+  Workerへ出せない。一覧は `work_thumbnails` の画像を使い、無い・古いものだけを、画面に見えた順に
+  1件ずつブラウザで描いて保存する（`works/render-queue.ts`。`MAX_LIST_DRAW_BYTES` を超えるファイルは描かない）。
+  ブラウザが描いた画像の受け付けは `acceptsRendered()` で決める（`ensureThumbnail` の `null` は読み取り失敗も
+  含むので、判定に使わない）。
   `work_thumbnails.sourceKey` は元ファイルの印と一致するとは限らない（画像の無い3MFの代わりにSTLを描くと
   `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、

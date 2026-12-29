@@ -4,7 +4,14 @@ import { buildViews } from "@/lib/filament/calc";
 import { filamentStore } from "@/lib/filament/server";
 import { printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
-import { pickThumbnailSource, sortFiles, sourceKeyOf } from "@/lib/works/catalog";
+import {
+  MAX_LIST_DRAW_BYTES,
+  needsRedraw,
+  pickThumbnailSource,
+  pickViewFile,
+  sortFiles,
+  sourceKeyOf,
+} from "@/lib/works/catalog";
 import { AutoRefresh } from "../printer/auto-refresh";
 import type { FileGroup } from "../printer/file-picker";
 import { PrintList } from "../printer/print-list";
@@ -15,7 +22,7 @@ import { WorksList, type WorkCard } from "../works/works-list";
 // サムネイル本体は読まない。画像のURLに元ファイルと保存時刻の印を付けて、変わったら取り直させる
 function findWorks() {
   return prisma.work.findMany({
-    include: { files: true, thumbnail: { select: { updatedAt: true } } },
+    include: { files: true, thumbnail: { select: { updatedAt: true, sourceKey: true } } },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
 }
@@ -41,7 +48,19 @@ function workCards(works: Works): WorkCard[] {
     const source = pickThumbnailSource(work.files);
     const version = source && `${sourceKeyOf(source)}-${work.thumbnail?.updatedAt.getTime() ?? 0}`;
     const { id, name, category, purpose, memo, printed } = work;
+    const drawn = pickViewFile(work.files);
+    const draw =
+      source && drawn && Number(drawn.size) <= MAX_LIST_DRAW_BYTES
+        ? {
+            workId: id,
+            fileId: drawn.id,
+            type: drawn.type,
+            fileKey: sourceKeyOf(drawn),
+            redraw: needsRedraw(source, drawn, work.thumbnail?.sourceKey ?? null),
+          }
+        : null;
     return {
+      draw,
       id,
       name,
       category,
