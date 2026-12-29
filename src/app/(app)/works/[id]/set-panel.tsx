@@ -14,7 +14,7 @@ export type Part = {
   printed: boolean;
 };
 
-const BUTTON = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-50";
+const BUTTON = "rounded-lg btn-soft px-3 py-1.5 text-sm disabled:opacity-50";
 const PRIMARY = "rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50";
 const INITIAL: ActionState = { error: null, done: 0 };
 
@@ -92,7 +92,7 @@ function RemoveButton({ part }: { part: Part }) {
     <>
       <button
         type="button"
-        className="text-sm text-blue-700 underline disabled:opacity-50"
+        className="text-sm font-bold text-orange-700 disabled:opacity-50"
         aria-label={`${part.name} をセットから外す`}
         disabled={pending}
         onClick={() => startTransition(action)}
@@ -108,7 +108,7 @@ function RemoveButton({ part }: { part: Part }) {
 export function SetPanel({ workId, parts, candidates }: { workId: number; parts: Part[]; candidates: Part[] }) {
   const [adding, setAdding] = useState(false);
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+    <section className="rounded-card bg-white p-4 text-sm">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-bold">⧉ セットで使う部品{parts.length > 0 && `（${parts.length}点）`}</h2>
         {!adding && (
@@ -134,7 +134,7 @@ export function SetPanel({ workId, parts, candidates }: { workId: number; parts:
                   {part.id === workId ? (
                     <span className="text-xs text-slate-600">表示中</span>
                   ) : (
-                    <IntentLink href={`/works/${part.id}`} className="relative text-blue-700 underline">
+                    <IntentLink href={`/works/${part.id}`} className="relative font-bold text-orange-700">
                       開く
                     </IntentLink>
                   )}

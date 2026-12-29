@@ -7,7 +7,7 @@ import { acknowledgePrint } from "./actions";
 import { StopButton } from "./command-buttons";
 import { formatAge, formatMinutes, formatTime } from "./format";
 
-const STATE_LABEL = {
+export const STATE_LABEL = {
   idle: "待機中",
   preparing: "準備中",
   printing: "印刷中",
@@ -17,7 +17,46 @@ const STATE_LABEL = {
   unknown: "不明",
 } as const;
 
-const CARD = "rounded-lg border border-slate-200 p-4";
+/** 現在値が分からないときの見出し。[札, 題, 説明] */
+export function missingLabel(view: PrinterView): [string, string, string] {
+  switch (view.connection) {
+    case "printer_offline":
+      return ["未接続", "プリンターに接続できません", "電源が切れているか、ネットワークに届きません。"];
+    case "collector_stale":
+      return ["不明", "現在の状態は不明です", "収集が止まっている可能性があります。古い進捗や温度は表示しません。"];
+    case "online":
+      return ["不明", "状態を読み込んでいます", "プリンターの状態がまだ届いていません。"];
+    default:
+      return ["未受信", "まだ状態を受け取っていません", "収集プログラムから状態が届くと、ここに表示します。"];
+  }
+}
+
+/** 画面に出す状態と札の色。「取り出した」後は待機中として出す */
+export function shownState(printer: Snapshot, acknowledged: boolean) {
+  const ended = printer.state === "finished" || printer.state === "failed";
+  const state = ended && acknowledged ? "idle" : printer.state;
+  const tone =
+    state === "finished"
+      ? "bg-emerald-100 text-emerald-800"
+      : state === "failed" || state === "paused"
+        ? "bg-amber-100 text-amber-800"
+        : isActive(state)
+          ? "bg-slate-900 text-white"
+          : "bg-slate-200";
+  return { state, tone };
+}
+
+export function AcknowledgeButton() {
+  return (
+    <form action={acknowledgePrint}>
+      <button type="submit" className="mt-3 h-11 w-full rounded-lg bg-slate-900 text-sm font-bold text-white">
+        取り出した
+      </button>
+    </form>
+  );
+}
+
+const CARD = "rounded-card p-4";
 
 export function StatusCard({
   view,
@@ -37,16 +76,9 @@ export function StatusCard({
 
   // 現在値が分からないときは、古い進捗や温度を出さない
   if (!printer) {
-    const [tag, title, note] =
-      view.connection === "printer_offline"
-        ? ["未接続", "プリンターに接続できません", "電源が切れているか、ネットワークに届きません。"]
-        : view.connection === "collector_stale"
-          ? ["不明", "現在の状態は不明です", "収集が止まっている可能性があります。古い進捗や温度は表示しません。"]
-          : view.connection === "online"
-            ? ["不明", "状態を読み込んでいます", "プリンターの状態がまだ届いていません。"]
-            : ["未受信", "まだ状態を受け取っていません", "収集プログラムから状態が届くと、ここに表示します。"];
+    const [tag, title, note] = missingLabel(view);
     return (
-      <section aria-label="プリンターの状態" className={`${CARD} bg-slate-100`}>
+      <section aria-label="プリンターの状態" className={`${CARD} bg-white`}>
         <Head tag={tag} tone="bg-slate-300" age={age} />
         <p className="mt-2 text-lg font-bold">{title}</p>
         <p className="mt-1 text-sm text-slate-600">{note}</p>
@@ -58,18 +90,8 @@ export function StatusCard({
     );
   }
 
-  const ended = printer.state === "finished" || printer.state === "failed";
   const busy = isActive(printer.state);
-  // 「取り出した」後は待機中として出す
-  const state = ended && view.acknowledged ? "idle" : printer.state;
-  const tone =
-    state === "finished"
-      ? "bg-emerald-100 text-emerald-800"
-      : state === "failed" || state === "paused"
-        ? "bg-amber-100 text-amber-800"
-        : busy
-          ? "bg-slate-900 text-white"
-          : "bg-slate-200";
+  const { state, tone } = shownState(printer, view.acknowledged);
   const { job } = printer;
 
   return (
@@ -82,11 +104,7 @@ export function StatusCard({
           <p className="mt-1 text-sm text-slate-600">
             {state === "finished" ? "印刷が終わりました。" : `印刷が停止しました（${job.progressPercent ?? "?"}%）。`}
           </p>
-          <form action={acknowledgePrint}>
-            <button type="submit" className="mt-3 h-11 w-full rounded-lg bg-slate-900 text-sm font-bold text-white">
-              取り出した
-            </button>
-          </form>
+          <AcknowledgeButton />
         </>
       )}
       <Errors printer={printer} />
@@ -102,7 +120,7 @@ export function StatusCard({
   );
 }
 
-function Head({ tag, tone, age }: { tag: string; tone: string; age: string | null }) {
+export function Head({ tag, tone, age }: { tag: string; tone: string; age: string | null }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${tone}`}>{tag}</span>
@@ -138,7 +156,7 @@ function Progress({ job }: { job: Snapshot["job"] }) {
         aria-valuemax={100}
         className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-200"
       >
-        <div className="h-full bg-emerald-600" style={{ width: `${percent ?? 0}%` }} />
+        <div className="h-full rounded-full bg-emerald-600" style={{ width: `${percent ?? 0}%` }} />
       </div>
       {job.layer !== null && job.totalLayers !== null && (
         <p className="mt-1 text-xs text-slate-600 tabular-nums">
@@ -184,7 +202,7 @@ function Errors({ printer }: { printer: Snapshot }) {
 
 function Temperature({ label, value }: { label: string; value: Snapshot["nozzle"] }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+    <div className="rounded-lg bg-slate-100 px-3 py-2">
       <dt className="text-xs text-slate-600">{label}</dt>
       <dd className="font-bold tabular-nums">
         {value.temperature ?? "-"}
@@ -199,7 +217,7 @@ function Temperature({ label, value }: { label: string; value: Snapshot["nozzle"
 
 function Spool({ spool, planned }: { spool: SpoolView | undefined; planned?: number }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+    <div className="rounded-lg bg-slate-100 px-3 py-2">
       <p className="text-xs text-slate-600">使用中のスプール</p>
       {spool ? (
         <p className="flex flex-wrap items-center gap-x-2 font-bold">

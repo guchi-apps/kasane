@@ -26,7 +26,7 @@ export function ResultForm({
   const error = state.error ?? skipState.error;
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4">
+    <section className="rounded-card bg-white p-4">
       {/* action に渡すと完了後にフォームがリセットされ、ラジオボタンの表示が保存前へ戻る */}
       <form
         onSubmit={(event) => {

@@ -1,7 +1,6 @@
-import type { Print, PrintFit } from "@prisma/client";
+import type { Print } from "@prisma/client";
 import { formatGrams } from "@/lib/filament/format";
-import { formatMm, UNDATED_LABEL } from "@/lib/results/results";
-import { VerdictTag } from "../../fits/verdict-tag";
+import { UNDATED_LABEL } from "@/lib/results/results";
 import { formatDay } from "../../printer/format";
 import { STATUS } from "../../printer/print-list";
 import { OutcomeTag } from "../../prints/outcome-tag";
@@ -9,14 +8,13 @@ import { IntentLink } from "../../link-pending";
 
 type HistoryPrint = Print & {
   file: { path: string; version: string | null } | null;
-  fits: PrintFit[];
   photos: { id: number }[];
 };
 
 /** この作品のファイルに結び付いた印刷。どの版を、どのフィラメントで刷って、どうだったか */
 export function PrintHistory({ prints, usageKeys }: { prints: HistoryPrint[]; usageKeys: Set<string> }) {
   return (
-    <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+    <section className="mt-4 rounded-card bg-white p-4">
       <h2 className="font-bold">
         印刷の履歴 {prints.length > 0 && <span className="text-xs font-normal text-slate-600">{prints.length}回</span>}
       </h2>
@@ -64,18 +62,6 @@ export function PrintHistory({ prints, usageKeys }: { prints: HistoryPrint[]; us
                       .join("・")}
                   </p>
                   {print.resultMemo && <p className="mt-1 break-words whitespace-pre-wrap">{print.resultMemo}</p>}
-                  {print.fits.length > 0 && (
-                    <ul className="mt-1 space-y-1">
-                      {print.fits.map((fit) => (
-                        <li key={fit.id} className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="break-words tabular-nums">
-                            {fit.partner} {formatMm(fit.clearanceMm)} mm
-                          </span>
-                          <VerdictTag verdict={fit.verdict} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                 </div>
                 <span aria-hidden className="text-slate-400">
                   ›

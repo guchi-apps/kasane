@@ -106,7 +106,7 @@ export const TABLE_EXPOSURE: Record<string, { expose: string[] } | { hidden: str
   WorkFile: { hidden: "ドライブのファイルIDとパスを含む" },
   Print: { hidden: "印刷の履歴。いまの状態は /api/internal/printer で返す" },
   PrintPhoto: { hidden: "画像データ" },
-  PrintFit: { hidden: "はめ合いの記録。AIDEから聞く用途がまだ無い" },
+  PrintFit: { hidden: "はめ合いの記録。画面を無くし、過去の内容だけが残る" },
   PrintNotice: { hidden: "通知の送信の控え" },
   PrintCommand: { hidden: "印刷の開始・停止の指示。AIDEには操作の口も履歴も出さない" },
   Slice: { hidden: "スライスの依頼と結果。ドライブのファイルIDを含む" },

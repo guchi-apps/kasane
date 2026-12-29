@@ -49,7 +49,7 @@ export default async function SlicePage({ params }: PageProps<"/works/[id]/slice
           <LinkPending />
         </Link>
       </p>
-      <h1 className="text-xl font-bold">スライス</h1>
+      <h1 className="page-title">スライス</h1>
       <p className="mt-1 font-mono text-sm break-all">{file.path.split("/").at(-1)}</p>
       <div className="mt-3 space-y-3">
         {phase === "waiting" && (

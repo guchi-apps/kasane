@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripJpegMetadata } from "./jpeg.ts";
-import { formatMm, groupFits, parseFit, parseResult, ResultError, parsePrintDate, printDateColumns } from "./results.ts";
+import { parseResult, ResultError, parsePrintDate, printDateColumns } from "./results.ts";
 
 const segment = (marker: number, body: string) => {
   const data = Buffer.from(body, "latin1");
@@ -52,27 +52,6 @@ test("出来は4つから選ぶ", () => {
   for (const outcome of [undefined, "skipped", "toString"]) {
     assert.throws(() => parseResult(form({ outcome })), ResultError);
   }
-});
-
-test("はめ合いの入力を整える", () => {
-  const input = { partner: " φ８　 マグネット ", designMm: "８．２", clearanceMm: "0.1", verdict: "just" };
-  assert.deepEqual(parseFit(form(input)), { partner: "φ8 マグネット", designMm: 8.2, clearanceMm: 0.1, verdict: "just" });
-  for (const wrong of [
-    { partner: " " },
-    { designMm: "" },
-    { designMm: "1e2" },
-    { clearanceMm: "6" },
-    { verdict: "constructor" },
-  ]) {
-    assert.throws(() => parseFit(form({ ...input, ...wrong })), ResultError);
-  }
-});
-
-test("相手ごとに隙間の小さい順", () => {
-  const fit = (partner: string, clearanceMm: number, verdict: string) => ({ partner, clearanceMm, verdict, designMm: 8 });
-  const groups = groupFits([fit("m3 ネジ", 0.2, "just"), fit("M3 ネジ", 0.1, "tight"), fit("M3 ネジ", 0.2, "just"), fit("A", 0, "loose")]);
-  assert.deepEqual(groups.map((group) => [group.partner, group.just, group.fits.length]), [["A", [], 1], ["M3 ネジ", [0.2], 3]]);
-  assert.deepEqual([formatMm(0.1), formatMm(0.125), formatMm(-0.05), formatMm(8)], ["0.10", "0.125", "-0.05", "8.00"]);
 });
 
 test("印刷日は、実在する今日までの日付だけを受ける", () => {

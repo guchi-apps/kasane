@@ -37,7 +37,7 @@ export default async function TidyPage() {
       <p className="mb-2 text-sm">
         <WorksListLink />
       </p>
-      <h1 className="text-xl font-bold">作品の整理</h1>
+      <h1 className="page-title">作品の整理</h1>
       <TidyList works={rows} />
     </>
   );

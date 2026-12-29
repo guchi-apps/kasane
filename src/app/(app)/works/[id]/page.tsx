@@ -58,7 +58,6 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
       where: { file: { workId: id } },
       include: {
         file: { select: { path: true, version: true } },
-        fits: { orderBy: { id: "asc" } },
         photos: { select: { id: true }, orderBy: { id: "asc" } },
       },
     }),

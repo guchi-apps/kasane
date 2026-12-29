@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { STOP_UNREACHABLE_NOTE } from "@/lib/printer/command";
 import { cancelPrintCommand, dismissPrintCommand, stopPrint } from "./actions";
 
-const BUTTON = "h-11 w-full rounded-lg border border-slate-300 bg-white text-sm disabled:opacity-50";
+const BUTTON = "h-11 w-full rounded-lg btn-soft text-sm disabled:opacity-50";
 const DANGER = "rounded-lg border-2 border-red-700 bg-white text-sm font-bold text-red-700 disabled:opacity-50";
 
 function useCommand() {

@@ -1,4 +1,5 @@
 import { STOP_UNREACHABLE_NOTE, type CommandPhase } from "@/lib/printer/command";
+import { IntentLink } from "../link-pending";
 import { CommandButton } from "./command-buttons";
 
 export type CommandView = {
@@ -17,7 +18,7 @@ export type CommandView = {
 const DONE_VISIBLE_MS = 5 * 60_000;
 const OLD_MS = 24 * 60 * 60_000;
 
-/** ホームに出し続ける指示かどうか */
+/** ホームとプリンターの画面に出し続ける指示かどうか */
 export function isShown(command: CommandView, now: Date): boolean {
   if (command.dismissedAt || command.phase === "canceled") return false;
   const age = now.getTime() - command.createdAt.getTime();
@@ -68,14 +69,25 @@ function describe(command: CommandView, now: Date, receiving: boolean) {
   }
 }
 
+const toneOf = ({ phase }: CommandView) =>
+  phase === "needs_check" ? "bg-amber-50" : phase === "failed" || phase === "expired" ? "bg-red-50" : "bg-white";
+
+/** ホームに出す指示の知らせ。操作はプリンターの画面で行う */
+export function CommandNotice({ command, now, receiving }: { command: CommandView; now: Date; receiving: boolean }) {
+  const { tag, note } = describe(command, now, receiving);
+  return (
+    <IntentLink href="/printer" place="cover" className={`relative block rounded-card p-4 ${toneOf(command)}`}>
+      <span className="rounded-full bg-slate-900/10 px-3 py-0.5 text-xs font-bold">{tag}</span>
+      {command.jobName && <span className="mt-2 block font-bold break-words">{command.jobName}</span>}
+      <span className="mt-1 block text-sm text-slate-600">{note}</span>
+      <span className="mt-2 block text-sm font-bold text-orange-700">プリンターを開く ›</span>
+    </IntentLink>
+  );
+}
+
 export function CommandCard({ command, now, receiving }: { command: CommandView; now: Date; receiving: boolean }) {
   const { tag, note } = describe(command, now, receiving);
-  const tone =
-    command.phase === "needs_check"
-      ? "border-amber-300 bg-amber-50"
-      : command.phase === "failed" || command.phase === "expired"
-        ? "border-red-200 bg-white"
-        : "border-slate-200 bg-white";
+  const tone = toneOf(command);
   const action =
     command.kind === "start" && (command.phase === "waiting" || command.phase === "transferring")
       ? "cancel"
@@ -85,8 +97,8 @@ export function CommandCard({ command, now, receiving }: { command: CommandView;
           ? "close"
           : null;
   return (
-    <section aria-label={command.kind === "stop" ? "停止の指示" : "開始の指示"} className={`rounded-lg border p-4 ${tone}`}>
-      <span className="rounded-full bg-slate-200 px-3 py-0.5 text-xs font-bold">{tag}</span>
+    <section aria-label={command.kind === "stop" ? "停止の指示" : "開始の指示"} className={`rounded-card p-4 ${tone}`}>
+      <span className="rounded-full bg-slate-900/10 px-3 py-0.5 text-xs font-bold">{tag}</span>
       {command.jobName && <p className="mt-2 font-bold break-words">{command.jobName}</p>}
       <p className="mt-1 text-sm text-slate-600">{note}</p>
       {action && <CommandButton id={command.id} action={action} />}

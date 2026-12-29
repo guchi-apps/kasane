@@ -14,4 +14,4 @@ export function Loading({ children }: { children: React.ReactNode }) {
   );
 }
 
-export const CARD = "space-y-3 rounded-lg border border-slate-200 bg-white p-4";
+export const CARD = "space-y-3 rounded-card bg-white p-4";
