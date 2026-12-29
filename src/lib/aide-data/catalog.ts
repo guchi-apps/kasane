@@ -109,5 +109,6 @@ export const TABLE_EXPOSURE: Record<string, { expose: string[] } | { hidden: str
   PrintFit: { hidden: "はめ合いの記録。AIDEから聞く用途がまだ無い" },
   PrintNotice: { hidden: "通知の送信の控え" },
   PrintCommand: { hidden: "印刷の開始・停止の指示。AIDEには操作の口も履歴も出さない" },
+  Slice: { hidden: "スライスの依頼と結果。ドライブのファイルIDを含む" },
   PushSubscription: { hidden: "端末の通知先と鍵を含む" },
 };

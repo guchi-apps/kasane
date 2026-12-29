@@ -61,6 +61,7 @@ mysql -h127.0.0.1 -usekiso_dev -p -e 'CREATE DATABASE IF NOT EXISTS app_sekiso_p
 url=mysql://sekiso_dev:sekiso_dev@127.0.0.1:3306/app_sekiso_printer_test
 DATABASE_URL=$url pnpm db:migrate:deploy
 PRINTER_TEST_DATABASE_URL=$url pnpm test
+SLICE_TEST_DATABASE_URL=$url pnpm test src/lib/slice/store.db.test.ts   # 作品を消すので、ほかのDBテストと同時に動かさない
 ```
 
 ## プリンターの状態
@@ -75,7 +76,7 @@ VPSはプリンターと同じLANにいないので、DeskMini の常駐プロ�
 
 ### 印刷の開始と停止
 
-作品の画面の「印刷する」（スライス済みの `.gcode.3mf` だけ）とホームの「印刷を止める」は、指示をDBに置く。
+作品の画面の「印刷する」（スライス済みの `.gcode.3mf` と、画面からスライスした結果）とホームの「印刷を止める」は、指示をDBに置く。
 収集プログラムが5秒ごとに取りに来て実行する。
 
 - 開始できるのは、状態が最新（180秒以内）で待機中か完了（停止は「取り出した」の後）、エラーなし、
@@ -87,6 +88,8 @@ VPSはプリンターと同じLANにいないので、DeskMini の常駐プロ�
 - 「プレートは空です」のチェックや指示のあとに別の印刷があったら、開始しない
 - 認証は `Authorization: Bearer <PRINTER_COMMAND_TOKEN>`。未設定なら受け口を閉じる。
   DeskMiniの `printer.env` が空なら、状態の収集だけをする
+- 収集が指示を取りに来た時刻を残し、60秒途切れたら開始できないようにする（停止は押せるまま、本体での操作を案内する）。
+  収集は指示の実行中は取りに来ないので、受け取り済みの指示があるあいだは途切れと扱わない
 
 ### 収集プログラムを動かす（DeskMini）
 
@@ -134,6 +137,41 @@ rm -f ~/.config/sekiso/printer-cert-8883.pem ~/.config/sekiso/printer-cert-990.p
 systemctl --user restart sekiso-printer.service
 ```
 
+## 画面からのスライス
+
+作品のSTL・STEP・未スライスの3MFは、作品の画面の「スライス」からスライスして印刷できる。VPSは依頼を置くだけで、
+DeskMini の常駐プログラム（`slicer/`。収集とは別のプロセス）が5秒ごとに取りに来て、Bambu Studio でスライスし、
+結果をGoogleドライブの専用フォルダ「sekiso スライス」へ置く。
+
+- 固定: 0.20mm標準・0.4mmノズル・テクスチャードPEI・汎用（Generic）フィラメント。素材は使用中のスプール（PLA・PETG・TPU）
+- 選べる: サポート・個数（1〜20。1枚に入らなければ失敗）・向きの自動調整
+- A1 mini・1プレート・1色・素材・プレートの温度が合わない出力は保存しない
+- 元ファイルが変わったら、古い結果では印刷を始められない。結果は元ファイルごとに最新の1件（同じドライブのファイルを上書き）
+- STEPは `gmsh` でSTLへ変換してからスライスする（Bambu Studio のコマンドラインはSTEPを読めない）
+- 受け口は `/api/slicer/*`。`Authorization: Bearer <SLICER_TOKEN>` で認証し、未設定なら閉じる
+
+### スライサーを動かす（DeskMini）
+
+apt のパッケージは `guchi-apps/subpc` の `setup.sh` が入れる。残りは `sudo` なしで次を行う。
+
+```bash
+cd ~/apps/sekiso && slicer/install.sh      # Bambu Studio を ~/opt へ展開し、ユニットを置く
+nano ~/.config/sekiso/slicer.env           # SLICER_TOKEN・OAuthクライアント・共有先を入れる
+python3 slicer/auth.py                     # 表示されたURLとコードで、本人のGoogleアカウントを認証する
+systemctl --user enable --now sekiso-slicer.service
+journalctl --user -u sekiso-slicer.service -f
+```
+
+Google側の準備（1回だけ）:
+
+1. サービスアカウントと同じGoogle Cloudのプロジェクトで、OAuth同意画面を作り、**公開状態を「本番環境」にする**
+   （「テスト」のままだと、更新用トークンが7日で切れる）。権限は `drive.file` だけ
+2. OAuthクライアントIDを「テレビと入力が限られたデバイス」の種類で作り、IDとシークレットを `slicer.env` へ入れる
+3. `DRIVE_SHARE_WITH` に、sekisoがドライブを読むサービスアカウントのメールアドレスを入れる
+
+更新するときは、公開のあとに `git pull --ff-only` して `systemctl --user restart sekiso-slicer.service`。
+テストは `python3 -m unittest discover -s slicer`。
+
 ## 印刷の結果と通知
 
 印刷ごとの記録画面（`/prints/<id>`）で、出来・写真・メモ・はめ合いを残す。未記入の印刷はホームに出る。
@@ -142,8 +180,9 @@ systemctl --user restart sekiso-printer.service
 - 写真は長辺1600pxのJPEGにし、位置情報などを除いてDBに保存する。1枚500KB・1回6枚・合計100MBまで
 - 完了・停止は1回の印刷につき1通、エラーは同じ印刷の同じコードにつき1通を、登録した端末へ送る（Web Push）。
   収集が止まっていた間に終わった印刷は知らせず、未記入の一覧にだけ出す
-- 端末の登録は設定画面の「通知」。iPhone・iPadは、ホーム画面に追加したsekisoから開いたときだけ登録できる
+- 端末の登録は設定画面の「通知」。iPhone・iPadは、ホーム画面に追加したsekisoか、iOSアプリから開いたときだけ登録できる
 - 署名鍵は `VAPID_PRIVATE_KEY`（`openssl rand -hex 32`）。公開鍵は秘密鍵から計算する。鍵を変えたら、端末を登録し直す
+- iOSアプリへはAPNsで送る（鍵は `APNS_*`。[ios/README.md](ios/README.md)）
 
 ## フィラメントの取り込み（クラシオから）
 

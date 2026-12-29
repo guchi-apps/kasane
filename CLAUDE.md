@@ -36,6 +36,7 @@
 pnpm lint
 pnpm typecheck
 pnpm test
+python3 -m unittest discover -s slicer
 pnpm build:ci
 ```
 
@@ -128,8 +129,18 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   応答や「印刷中でない」ことではなく、その番号の印刷の終わり方（`PrinterRecord.ended`）で決める。途中で止まれば
   完了、最後まで終われば失敗、分からなければ要確認。画面での確認（停止の相手・
   プレートが空）は、確認した時点の番号（`printKey`・`lastPrintId()`）を一緒に送り、変わっていれば断る。認証は状態の送信とは別の
-  `PRINTER_COMMAND_TOKEN`。AIDEなど外部に操作の口を作らない。アプリから始めた印刷の使用量は、転送した中身から
+  `PRINTER_COMMAND_TOKEN`。状態が届いていても指示の受け取りは止まっていることがあるので、認証を通った呼び出しを
+  `markSeen()` で残し、開始は `startBlocker()`（受け取りも確かめる）で止める。開始直前の `go()` は受け取りを
+  確かめない。開発サーバーでは `/api/printer/command/claim` を呼ぶまで開始できない。AIDEなど外部に操作の口を作らない。アプリから始めた印刷の使用量は、転送した中身から
   読む（SDの `/cache` に古い同名ファイルがありうる）
+- **画面からのスライス**（`slicer/`・`src/lib/slice/`・`/api/slicer/*`）: subpcが依頼を取りに来る。結果はドライブの
+  専用フォルダで、書くのは subpc の本人認証（`drive.file`）だけ。**VPSのサービスアカウントは読み取り専用のまま。**
+  取り込みは `properties.sekisoSlice` の付いたファイルを除く。印刷の指示と記録は元ファイルへ結び（`fileId`）、
+  転送する中身だけ `print_commands.sliceDriveFileId` で差し替える。送る中身は `printSource()`・`loadPrintTarget()` で
+  決める（元ファイルと結果の両方のmd5を確かめる）。対応素材（`SLICE_MATERIALS`）は `slicer/slicing.py` の
+  `FILAMENTS` と揃える。Bambu Studio のコマンドラインは STEP を読めず（`gmsh` で変換）、プレートの種類を指定しないと
+  ベッドが35℃になり、`printer_model_id` は空になる（`finish_result()` が書き込む）。画面の無い環境では
+  プレートの画像が付かない
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く
@@ -146,13 +157,22 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **通知**（`src/lib/push/`・`public/sw.js`）: 遷移と同じトランザクションで `print_notices` に足し、応答を返したあとに
   送る。**二重に届かないことを優先し、送る前に `claimedAt` を付ける。** 届いたか分からない失敗（時間切れ）は
   送り直さない。通知の種類を足すときは `key` を印刷ごとに一意にする
+- **iOSアプリへの通知**（`src/lib/push/apns.ts`）: `push_subscriptions` の endpoint にAPNsのURLを置き、送る処理は
+  そのホストで振り分ける（鍵の列は空）。開発ビルドとTestFlightで接続先が違い、URLがその区別を持つ。
+  アプリとの受け渡し（`src/lib/push/native.ts` と `ios/Sekiso/PushNotifications.swift`）を変えるときは、
+  古い版のアプリからも開かれる（Web版は先に公開される）ので、前の形も受け付ける
+- **エラーの説明**（`src/lib/printer/error-guide.ts`）: ホームと通知で同じ表を使う。印刷エラーとHMSは表が別。
+  コードの意味は `https://e.bambulab.com/query.php?lang=ja&d=030`（`030` はA1 mini）で確かめて足し、
+  **文章は写さず自分の言葉で書く**。他機種の説明は流用しない。確かめられないコードは足さない（コードだけを出す）
 - **アイコン**: 元は `public/sekiso-icon.svg`（積み重なる層）。PNGは角丸を外して書き出し、アルファを落とす
   （READMEの「アイコン」）。差し替えるときはファイル名を変え、`layout.tsx`・`manifest.ts`・`proxy.ts`・`sw.js` も直す
 - **スマホの幅（640px未満）のメニュー**は下のタブ（`(app)/tab-bar.tsx`）で、ヘッダーのリンクは隠す。画面の下へ
   固定する要素は、タブの高さぶん上げる
 - **iOSアプリ**（`ios/`・[ios/README.md](ios/README.md)）: Web版を開くだけの薄いアプリ。Swiftを変えたら
   `ios/scripts/remote-build-check.sh` でビルドする。`target="_blank"`・ダウンロード・`confirm()`・写真の撮影は、
-  WKWebViewではアプリ側の実装が要る。Web側に新しい種類の操作（通知・別スキームなど）を足すときは確かめる
+  WKWebViewではアプリ側の実装が要る。Web側に新しい種類の操作（別スキームなど）を足すときは確かめる。
+  配布は本番デプロイの後に `ios-testflight.yml` が行う。アプリの中身になるフォルダを足したら、
+  `ios/scripts/testflight.mjs` の `APP_PATHS` にも足す（無いと、変えても配られない）
 
 ## 依存関係の追加
 
@@ -264,6 +284,7 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新
 - `version-tag-check.yml` … バージョンの上げ忘れをmain宛PRで落とす。**消さないこと**——
   初回の`main`マージが作った`vX.Y.Z`タグと同じバージョンのまま2回目のリリースを出すと、
   `deploy.yml`のタグ作成が落ちて本番デプロイが止まる（guchi-apps/issue-deck#2378）
+- `ios-testflight.yml`・`ios-testflight-trigger.yml` … iOSアプリの配布（[ios/README.md](ios/README.md)）。issue-deckを参照しない
 - `sync-secrets.yml` … 1Passwordから`.github/secrets-manifest.tsv`のとおりに同期する
 
 `claude-review-develop.yml` … `develop`宛PRのリスク判定・自動レビュー・自動マージ（上記）。

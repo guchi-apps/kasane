@@ -1,0 +1,21 @@
+[Unit]
+# sekiso の依頼を取りに行き、3Dデータをスライスしてドライブへ置く。状態の収集（sekiso-printer）とは別に動かす。
+Description=sekiso: 依頼された3Dデータをスライスする
+Documentation=https://github.com/guchi-apps/sekiso
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/sekiso/slicer
+ExecStart=/usr/bin/python3 %h/apps/sekiso/slicer/sekiso_slicer.py
+# 収集と印刷の指示を止めないように、優先度を下げて上限を付ける
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=600%
+MemoryMax=6G
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

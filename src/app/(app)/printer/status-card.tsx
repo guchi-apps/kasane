@@ -1,5 +1,7 @@
 import type { SpoolView } from "@/lib/filament/calc";
 import { formatGrams } from "@/lib/filament/format";
+import { errorCodesOf } from "@/lib/printer/command";
+import { groupByGuide } from "@/lib/printer/error-guide";
 import { isActive, type PrinterView, type Snapshot } from "@/lib/printer/state";
 import { acknowledgePrint } from "./actions";
 import { StopButton } from "./command-buttons";
@@ -21,11 +23,14 @@ export function StatusCard({
   view,
   spool,
   stop,
+  receiving,
 }: {
   view: PrinterView;
   spool: SpoolView | undefined;
   /** 停止を出せる造形。出せないときと、停止の指示の途中は null */
   stop: { name: string; printKey: string | null } | null;
+  /** DeskMiniが指示を受け取れているか */
+  receiving: boolean;
 }) {
   const age = view.ageSeconds === null ? null : `最終受信 ${formatAge(view.ageSeconds)}`;
   const printer = view.printer;
@@ -45,7 +50,7 @@ export function StatusCard({
         <Head tag={tag} tone="bg-slate-300" age={age} />
         <p className="mt-2 text-lg font-bold">{title}</p>
         <p className="mt-1 text-sm text-slate-600">{note}</p>
-        {stop && <StopButton name={stop.name} printKey={stop.printKey} />}
+        {stop && <StopButton name={stop.name} printKey={stop.printKey} unreachable={!receiving} />}
         <div className="mt-3">
           <Spool spool={spool} />
         </div>
@@ -92,7 +97,7 @@ export function StatusCard({
       <div className="mt-2">
         <Spool spool={spool} planned={busy ? job.filament?.totalGrams : undefined} />
       </div>
-      {stop && <StopButton name={stop.name} printKey={stop.printKey} />}
+      {stop && <StopButton name={stop.name} printKey={stop.printKey} unreachable={!receiving} />}
     </section>
   );
 }
@@ -145,15 +150,35 @@ function Progress({ job }: { job: Snapshot["job"] }) {
 }
 
 function Errors({ printer }: { printer: Snapshot }) {
-  const codes = [
-    ...(printer.errors.printError ? [printer.errors.printError.code] : []),
-    ...printer.errors.hms.filter((item) => item.severity === "fatal" || item.severity === "serious").map((item) => item.code),
-  ];
+  const codes = errorCodesOf(printer);
   if (codes.length === 0) return null;
   return (
-    <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm break-all text-red-800">
-      プリンターでエラーが出ています（{codes.join("、")}）
-    </p>
+    <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+      <p className="text-xs font-bold">プリンターでエラーが出ています</p>
+      <ul className="divide-y divide-red-200">
+        {groupByGuide(codes).map(({ guide, codes }) => (
+          <li key={codes[0]} className="py-2 last:pb-0">
+            {guide && (
+              <>
+                <p className="text-base font-bold text-red-900">{guide.summary}</p>
+                <ol className="my-1.5 list-decimal space-y-0.5 pl-5 leading-relaxed text-slate-900">
+                  {guide.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                {guide.caution && (
+                  <p className="mb-1.5 rounded-md bg-amber-100 px-2 py-1.5 text-xs font-bold text-amber-900">
+                    <span aria-hidden>⚠ </span>
+                    {guide.caution}
+                  </p>
+                )}
+              </>
+            )}
+            <p className={`font-mono break-all ${guide ? "text-xs" : "text-sm"}`}>{codes.join("、")}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

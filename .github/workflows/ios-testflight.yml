@@ -1,0 +1,164 @@
+name: iOS TestFlight
+
+# iOSアプリ（ios/）を、中身が変わったときだけTestFlightの内部テストグループへ配る。
+# 起動は本番デプロイの成功後（ios-testflight-trigger.yml）か、手動。手順は ios/README.md。
+#
+# 失敗したら、原因を直して「Re-run failed jobs」。配り終えた印（タグ ios-testflight/<ビルド番号>）は
+# 最後にだけ付くので、失敗した配布の変更は次の公開でも対象に残る。
+# 署名済みのIPAは公開リポジトリのartifactに置けないので、書き出しとアップロードは同じジョブで行う。
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "配るコミット（mainにあるもの。空ならmainの先端）"
+        required: false
+        default: ""
+      dry_run:
+        description: "判定だけ行う"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+  ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
+jobs:
+  decide:
+    name: 判定
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.decide.outputs.needed }}
+      sha: ${{ steps.decide.outputs.sha }}
+      version: ${{ steps.decide.outputs.version }}
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.sha || 'main' }}
+
+      - name: 配布が要るかを決める
+        id: decide
+        run: |
+          SHA=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::mainに無いコミットは配れません"
+            exit 1
+          fi
+          VERSION=$(node -p "require('./package.json').version")
+          # 再実行（Re-run all jobs）でも重ならない番号にする
+          BUILD=$(( GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT ))
+          RESULT=$(node ios/scripts/testflight.mjs decide)
+          {
+            echo "needed=$(jq -r .needed <<< "$RESULT")"
+            echo "sha=$SHA"
+            echo "version=$VERSION"
+            echo "build=$BUILD"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "- 対象: v${VERSION}（${SHA:0:7}）"
+            echo "- 配布: $(jq -r 'if .needed then "要る" else "要らない" end' <<< "$RESULT")"
+            jq -r '"- 理由: \(.reason)"' <<< "$RESULT"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  upload:
+    name: 署名・アップロード
+    needs: decide
+    if: needs.decide.outputs.needed == 'true' && !inputs.dry_run
+    # 他アプリの配布と同じイメージ（Xcode 27）。Mac miniでのビルド確認と版を揃える
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.decide.outputs.version }}
+      BUILD: ${{ needs.decide.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+
+      - name: APIキーを置く
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+          (umask 077 && printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY_PATH")
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: 署名用の証明書を入れる
+        run: ios/scripts/import-signing-cert.sh
+        env:
+          IOS_DEV_CERT_P12: ${{ secrets.IOS_DEV_CERT_P12 }}
+          IOS_DEV_CERT_PASSWORD: ${{ secrets.IOS_DEV_CERT_PASSWORD }}
+
+      - name: アーカイブ
+        env:
+          # App Store Connectと通知（APNs）で同じチーム
+          TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
+        run: |
+          # pipefail が無いと、xcodebuild の失敗が tail の成功に隠れる
+          set -o pipefail
+          xcodebuild archive \
+            -project ios/Sekiso.xcodeproj -scheme Sekiso -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Sekiso.xcarchive" \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            | tail -n 60
+
+      - name: 書き出し
+        run: |
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Sekiso.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist ios/scripts/ExportOptions.plist \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: アップロード
+        run: |
+          # 再実行で、届いているビルドを二重に送らない
+          EXISTS=$(node ios/scripts/testflight.mjs build-exists "$VERSION" "$BUILD")
+          if [ "$EXISTS" = "true" ]; then
+            echo "このビルドは送信済みです"
+          else
+            xcrun altool --upload-app --type ios --file "$RUNNER_TEMP"/export/*.ipa \
+              --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          fi
+
+      - name: 鍵を消す
+        if: always()
+        run: |
+          rm -rf ~/.appstoreconnect/private_keys
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+
+  distribute:
+    name: 処理待ち・配布
+    needs: [decide, upload]
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.decide.outputs.version }}
+      BUILD: ${{ needs.decide.outputs.build }}
+      SHA: ${{ needs.decide.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+
+      - name: 内部テストグループへ配る
+        run: node ios/scripts/testflight.mjs distribute "$VERSION" "$BUILD"
+        env:
+          TESTFLIGHT_GROUP: ${{ vars.TESTFLIGHT_GROUP }}
+
+      - name: 配り終えた印を付ける
+        run: |
+          git tag "ios-testflight/${BUILD}" "$SHA"
+          git push origin "ios-testflight/${BUILD}"
+          echo "- 配布: v${VERSION} (${BUILD}) をTestFlightへ配りました" >> "$GITHUB_STEP_SUMMARY"

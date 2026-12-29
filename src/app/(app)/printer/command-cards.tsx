@@ -1,4 +1,4 @@
-import type { CommandPhase } from "@/lib/printer/command";
+import { STOP_UNREACHABLE_NOTE, type CommandPhase } from "@/lib/printer/command";
 import { CommandButton } from "./command-buttons";
 
 export type CommandView = {
@@ -9,6 +9,7 @@ export type CommandView = {
   message: string | null;
   createdAt: Date;
   expiresAt: Date;
+  claimedAt: Date | null;
   sentAt: Date | null;
   dismissedAt: Date | null;
 };
@@ -24,12 +25,26 @@ export function isShown(command: CommandView, now: Date): boolean {
   return age < OLD_MS;
 }
 
-function describe(command: CommandView, now: Date) {
+/** 失敗・期限切れの説明。DeskMiniが指示を受け取ったかが分かるようにする */
+function failureNote(command: CommandView) {
+  if (command.phase === "expired") {
+    if (command.claimedAt) return "DeskMiniは指示を受け取りましたが、期限（2分）内に開始できませんでした";
+    const note = "DeskMiniが指示を受け取らないまま、期限（2分）が過ぎました";
+    return command.kind === "stop" ? `${note}。止まっていなければ、本体で止めてください` : note;
+  }
+  const reason = command.message ?? "理由は分かりません";
+  return command.claimedAt ? `DeskMiniは指示を受け取りました。${reason}` : reason;
+}
+
+function describe(command: CommandView, now: Date, receiving: boolean) {
   const stop = command.kind === "stop";
   const left = Math.max(0, Math.ceil((command.expiresAt.getTime() - now.getTime()) / 1000));
   switch (command.phase) {
     case "waiting":
-      return { tag: "送信待ち", note: `DeskMiniが取りに来るのを待っています（期限まで${left}秒）` };
+      return {
+        tag: "送信待ち",
+        note: `DeskMiniが取りに来るのを待っています（期限まで${left}秒）${stop && !receiving ? `。${STOP_UNREACHABLE_NOTE}` : ""}`,
+      };
     case "transferring":
       return stop
         ? { tag: "停止中", note: "停止を指示しています" }
@@ -48,15 +63,13 @@ function describe(command: CommandView, now: Date) {
     default:
       return {
         tag: stop ? "停止できませんでした" : "開始できませんでした",
-        note:
-          command.message ??
-          (command.phase === "expired" ? "DeskMiniが期限（2分）内に実行できませんでした" : "理由は分かりません"),
+        note: failureNote(command),
       };
   }
 }
 
-export function CommandCard({ command, now }: { command: CommandView; now: Date }) {
-  const { tag, note } = describe(command, now);
+export function CommandCard({ command, now, receiving }: { command: CommandView; now: Date; receiving: boolean }) {
+  const { tag, note } = describe(command, now, receiving);
   const tone =
     command.phase === "needs_check"
       ? "border-amber-300 bg-amber-50"

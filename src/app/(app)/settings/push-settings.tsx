@@ -1,20 +1,23 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { isNativeAppRequest } from "@/lib/auth-native";
 import { matchesPublicKey } from "@/lib/push/device";
 import { sendTestNotice } from "./actions";
+import { NativePushSettings } from "./native-push-settings";
+import { BUTTON, PRIMARY } from "./push-buttons";
 
-type Device = "checking" | "unsupported" | "needs_install" | "off" | "on";
+type Device = "checking" | "unsupported" | "needs_install" | "native_app" | "unconfigured" | "off" | "on";
 
-const BUTTON = "h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold disabled:opacity-50";
-const PRIMARY = "h-11 rounded-lg bg-slate-900 px-4 text-sm font-bold text-white disabled:opacity-50";
-
-async function detect(publicKey: string): Promise<Device> {
+async function detect(publicKey: string | null): Promise<Device> {
+  // iOSアプリ（WKWebView）にはWeb Pushが無く、APNsで受け取る
+  if (isNativeAppRequest(navigator.userAgent)) return "native_app";
   if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)) {
     // iPhone・iPadのSafariは、ホーム画面に追加したアプリにだけ通知の機能を出す
     const ios = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     return ios ? "needs_install" : "unsupported";
   }
+  if (!publicKey) return "unconfigured";
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription || Notification.permission !== "granted") return "off";
@@ -25,7 +28,7 @@ async function detect(publicKey: string): Promise<Device> {
 const send = (method: "POST" | "DELETE", body: unknown) =>
   fetch("/api/push", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-export function PushSettings({ publicKey }: { publicKey: string }) {
+export function PushSettings({ publicKey, apns }: { publicKey: string | null; apns: boolean }) {
   const [device, setDevice] = useState<Device>("checking");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -83,6 +86,8 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
       return "この端末では通知を受け取りません";
     });
 
+  if (device === "native_app") return <NativePushSettings configured={apns} />;
+
   return (
     <>
       {device === "needs_install" && (
@@ -90,6 +95,7 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
           iPhone・iPadでは、共有メニューの「ホーム画面に追加」でsekisoを追加し、そこから開くと設定できます。
         </p>
       )}
+      {device === "unconfigured" && <p className="mt-3 text-sm">通知の鍵が設定されていません。</p>}
       {device === "unsupported" && <p className="mt-3 text-sm">このブラウザは通知に対応していません。</p>}
       {(device === "on" || device === "off") && (
         <div className="mt-3 flex flex-wrap gap-2">

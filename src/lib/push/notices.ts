@@ -7,7 +7,8 @@
  */
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
-import type { PushResult, PushTarget } from "./send.ts";
+import { describeErrors } from "../printer/error-guide.ts";
+import type { PushMessage, PushResult, PushTarget } from "./send.ts";
 
 /** これより古い未送信は送らない（復旧した直後に、終わった話が届くのを防ぐ） */
 const EXPIRES_MS = 60 * 60 * 1000;
@@ -33,7 +34,10 @@ export function planNotices({ print, jobKey, ended, progress, newErrors, now }: 
   const scope = !print ? `idle:${now.toISOString()}` : jobKey ? `job:${jobKey}` : `print:${print.id}`;
   const path = print ? `/prints/${print.id}` : "/";
   const stopped = `印刷が停止しました${progress === null ? "" : `（${progress}%）`}`;
-  const body = [...(print ? [print.jobName] : []), ...newErrors].join("・").slice(0, 500);
+  const name = print ? [print.jobName] : [];
+  const described = [...name, ...describeErrors(newErrors)].join("・");
+  // 説明を付けると長さを超えるときは、コードが欠けないように説明を外す
+  const body = (described.length <= 500 ? described : [...name, ...newErrors].join("・")).slice(0, 500);
   return {
     end:
       print && ended
@@ -92,13 +96,11 @@ export function parseSubscription(body: unknown): PushTarget | null {
   return { endpoint, p256dh, auth };
 }
 
-export type PushMessage = { title: string; body: string; path: string; tag: string };
-
-export function createPushService(prisma: PrismaClient, send: (target: PushTarget, payload: string) => Promise<PushResult>) {
+export function createPushService(prisma: PrismaClient, send: (target: PushTarget, message: PushMessage) => Promise<PushResult>) {
   /** すべての端末へ送り、失効した登録を消す */
   async function broadcast(message: PushMessage): Promise<Record<PushResult, number>> {
     const targets = await prisma.pushSubscription.findMany();
-    const results = await Promise.all(targets.map((target) => send(target, JSON.stringify(message))));
+    const results = await Promise.all(targets.map((target) => send(target, message)));
     const gone = targets.filter((_, index) => results[index] === "gone").map((target) => target.id);
     if (gone.length > 0) await prisma.pushSubscription.deleteMany({ where: { id: { in: gone } } });
     const count = { sent: 0, gone: 0, failed: 0, unknown: 0 };

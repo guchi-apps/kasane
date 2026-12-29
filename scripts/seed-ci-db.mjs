@@ -2,7 +2,7 @@
 // 業務テーブルを足したIssueで、画面の確認に要るデータをここへ足していく。
 import { createHash } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-import { sample3mf } from "../src/lib/works/dev-files.ts";
+import { sample3mf, sampleStl } from "../src/lib/works/dev-files.ts";
 
 // 接続先がローカルのときだけ動かす。本番DBへ流さないための最後の砦。
 const host = new URL(process.env.DATABASE_URL ?? "mysql://unset").hostname;
@@ -80,6 +80,29 @@ try {
       },
     });
   }
+
+  // スライスの確認用（架空）。クリップのSTLに、結果のある依頼を1件置く（中身は開発サーバーが返す架空の3MF）
+  const md5 = (data) => createHash("md5").update(data).digest("hex");
+  const clip = await prisma.workFile.update({
+    where: { driveFileId: "seed-3" },
+    data: { md5: md5(sampleStl()), size: sampleStl().length },
+  });
+  const slice = {
+    status: "done",
+    support: false,
+    copies: 1,
+    orient: false,
+    material: "PLA",
+    sourceMd5: clip.md5,
+    driveFileId: "seed-slice",
+    md5: md5(sample3mf()),
+    usedG: 3.2,
+    minutes: 10,
+    bedTemp: 65,
+    layerHeight: 0.2,
+    requestedAt: new Date("2026-01-02"),
+  };
+  await prisma.slice.upsert({ where: { fileId: clip.id }, create: { fileId: clip.id, ...slice }, update: slice });
 
   // 作成日の並びと部品セットの確認用（架空）。クリップと部品を1組にする
   const createdAt = { "seed-1": "2026-07-01", "seed-2": "2026-08-10", "seed-3": "2026-09-20", "seed-4": "2026-09-20" };

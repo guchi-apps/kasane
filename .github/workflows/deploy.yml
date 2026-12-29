@@ -123,8 +123,12 @@ jobs:
       DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
       PRINTER_INGEST_TOKEN: ${{ secrets.PRINTER_INGEST_TOKEN }}
       PRINTER_COMMAND_TOKEN: ${{ secrets.PRINTER_COMMAND_TOKEN }}
+      SLICER_TOKEN: ${{ secrets.SLICER_TOKEN }}
       AIDE_DATA_TOKEN: ${{ secrets.AIDE_DATA_TOKEN }}
       VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+      APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
+      APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
 
     steps:
       - name: Checkout code
@@ -201,8 +205,12 @@ jobs:
       DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
       PRINTER_INGEST_TOKEN: ${{ secrets.PRINTER_INGEST_TOKEN }}
       PRINTER_COMMAND_TOKEN: ${{ secrets.PRINTER_COMMAND_TOKEN }}
+      SLICER_TOKEN: ${{ secrets.SLICER_TOKEN }}
       AIDE_DATA_TOKEN: ${{ secrets.AIDE_DATA_TOKEN }}
       VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+      APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
+      APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
 
     steps:
       - name: Checkout code
@@ -259,8 +267,12 @@ jobs:
           DRIVE_FOLDER_ID: ${{ env.DRIVE_FOLDER_ID }}
           PRINTER_INGEST_TOKEN: ${{ env.PRINTER_INGEST_TOKEN }}
           PRINTER_COMMAND_TOKEN: ${{ env.PRINTER_COMMAND_TOKEN }}
+          SLICER_TOKEN: ${{ env.SLICER_TOKEN }}
           AIDE_DATA_TOKEN: ${{ env.AIDE_DATA_TOKEN }}
           VAPID_PRIVATE_KEY: ${{ env.VAPID_PRIVATE_KEY }}
+          APNS_KEY_ID: ${{ env.APNS_KEY_ID }}
+          APNS_TEAM_ID: ${{ env.APNS_TEAM_ID }}
+          APNS_KEY_P8: ${{ env.APNS_KEY_P8 }}
         run: |
           {
             printf '%s\n' "NODE_ENV=production" "PORT=3101"
@@ -274,8 +286,12 @@ jobs:
             printf '%s\n' "DRIVE_FOLDER_ID=${DRIVE_FOLDER_ID}"
             printf '%s\n' "PRINTER_INGEST_TOKEN=${PRINTER_INGEST_TOKEN}"
             printf '%s\n' "PRINTER_COMMAND_TOKEN=${PRINTER_COMMAND_TOKEN}"
+            printf '%s\n' "SLICER_TOKEN=${SLICER_TOKEN}"
             printf '%s\n' "AIDE_DATA_TOKEN=${AIDE_DATA_TOKEN}"
             printf '%s\n' "VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}"
+            printf '%s\n' "APNS_KEY_ID=${APNS_KEY_ID}"
+            printf '%s\n' "APNS_TEAM_ID=${APNS_TEAM_ID}"
+            printf '%s\n' "APNS_KEY_P8=${APNS_KEY_P8}"
           } | ssh -p "${SSH_PORT}" "${USERNAME}@${HOST}" env
 
       - name: Deploy and restart

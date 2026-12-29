@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { filamentStore } from "@/lib/filament/server";
-import { printerFileName } from "@/lib/printer/command";
+import { isSliceable } from "@/lib/slice/slice";
+import { printSource } from "@/lib/slice/target";
 import {
   createdAtOf,
   formatSize,
@@ -43,7 +44,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   const [work, others, prints, document] = await Promise.all([
     prisma.work.findUnique({
       where: { id },
-      include: { files: true, thumbnail: true },
+      include: { files: { include: { slice: true } }, thumbnail: true },
     }),
     prisma.work.findMany({
       where: { id: { not: id } },
@@ -83,13 +84,16 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   const files = sortFiles(work.files).map((file) => {
     const created = DATE_TIME.format(createdAtOf(file));
     const updated = DATE_TIME.format(file.modifiedAt);
+    const source = file.present ? printSource(file) : null;
     return {
       id: file.id,
       name: file.path.split("/").at(-1) ?? file.path,
       type: file.type,
       size: Number(file.size),
       present: file.present,
-      printable: file.present && file.sliced === true && printerFileName(file.path) !== null,
+      // スライス済みのファイルか、sekisoでスライスした最新の結果があるもの
+      printable: source !== null && (source.slice !== null || file.sliced === true),
+      sliceable: file.present && isSliceable(file),
       detail: [
         `作成 ${created}`,
         // 上書き保存では作成日が変わらないので、日が違えば更新日も出す
@@ -97,6 +101,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
         file.version,
         formatSize(Number(file.size)),
         file.sliced ? "スライス済み" : null,
+        source?.slice ? "スライス結果あり" : null,
       ]
         .filter(Boolean)
         .join("・"),

@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { printerFileName } from "@/lib/printer/command";
 import { CommandError } from "@/lib/printer/command-store";
 import { commandStore, printerStore } from "@/lib/printer/server";
-import { loadPrintInfo } from "@/lib/works/load-print-info";
+import { loadPrintTarget, printSource } from "@/lib/slice/target";
 import { PrintInfoError } from "@/lib/works/print-info";
 
 /** 完了・停止の表示を「取り出した」で片付ける。Server Actionは直接呼べるのでログインを確かめる */
@@ -50,17 +49,18 @@ export async function startPrint(fileId: number, _previous: string | null, form:
     // 画面の表示に頼らず、ここでも確かめる
     if (form.get("plateEmpty") !== "on") return "プレートが空であることを確かめて、チェックしてください";
     const file = Number.isSafeInteger(fileId)
-      ? await prisma.workFile.findFirst({ where: { id: fileId, present: true } })
+      ? await prisma.workFile.findFirst({ where: { id: fileId, present: true }, include: { slice: true } })
       : null;
-    const name = file && printerFileName(file.path);
-    if (!file || !name) return "スライス済みの3MF（.gcode.3mf）が見つかりません";
-    const info = await loadPrintInfo(file);
+    const source = file && printSource(file);
+    if (!file || !source) return "印刷できるファイルが見つかりません。スライスし直してください";
+    const info = await loadPrintTarget(file, source);
     // 確認画面を開いたあとに中身が変わっていたら、見ていない内容は印刷しない
     if (form.get("md5") !== info.md5) return "ファイルが変わりました。内容を確かめ直してください";
     await commandStore.createStart(
       {
         fileId,
-        jobName: name.jobName,
+        sliceDriveFileId: source.slice?.driveFileId ?? null,
+        jobName: source.jobName,
         md5: info.md5,
         size: BigInt(info.size),
         material: info.filamentType,

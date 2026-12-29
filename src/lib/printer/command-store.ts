@@ -10,7 +10,11 @@ import type { createFilamentStore } from "../filament/store.ts";
 import {
   COMMAND_TTL_MS,
   commandPhase,
+  isExecuting,
   isInFlight,
+  NOT_RECEIVING_REASON,
+  RECEIVE_TIMEOUT_MS,
+  SEEN_WRITE_MS,
   printerBlocker,
   stoppableJob,
   type CommandPhase,
@@ -20,21 +24,62 @@ import { buildView, type PrinterRecord } from "./state.ts";
 /** 指示を出せないとき。メッセージはそのまま画面へ出す */
 export class CommandError extends Error {}
 
-export type StartRequest = { fileId: number; jobName: string; md5: string; size: bigint; material: string };
+export type StartRequest = {
+  /** 印刷の記録を結ぶファイル。スライス結果を送るときは、その元ファイル */
+  fileId: number;
+  /** 転送する中身がスライス結果のときの、ドライブのファイルID */
+  sliceDriveFileId?: string | null;
+  jobName: string;
+  md5: string;
+  size: bigint;
+  material: string;
+};
+
+/** 収集が指示の受け口を最後に呼んだ時刻を持つ `app_settings` のキー */
+const SEEN_KEY = "printer_command_seen";
 
 export function createCommandStore(
   prisma: PrismaClient,
   filament: ReturnType<typeof createFilamentStore>,
   readPrinter: () => Promise<PrinterRecord | null>,
 ) {
+  async function seenAt(): Promise<number | null> {
+    const row = await prisma.appSetting.findUnique({ where: { key: SEEN_KEY } });
+    const time = row ? Date.parse(row.value) : NaN;
+    return Number.isNaN(time) ? null : time;
+  }
+
+  /** 認証を通った収集の呼び出しを記録する。毎回は書かない */
+  async function markSeen(now = new Date()): Promise<void> {
+    const seen = await seenAt();
+    if (seen !== null && Math.abs(now.getTime() - seen) < SEEN_WRITE_MS) return;
+    const value = now.toISOString();
+    await prisma.appSetting.upsert({ where: { key: SEEN_KEY }, create: { key: SEEN_KEY, value }, update: { value } });
+  }
+
+  /** DeskMiniが指示を受け取れているか */
+  async function receiving(now = new Date()): Promise<boolean> {
+    const seen = await seenAt();
+    if (seen !== null && now.getTime() - seen < RECEIVE_TIMEOUT_MS) return true;
+    const open = await prisma.printCommand.findMany({ where: { status: { in: ["claimed", "sending"] } } });
+    return open.some((command) => isExecuting(command, now));
+  }
+
   /** プリンターと使用中のスプールが、いま開始を受けられるか。受けられないなら理由 */
-  async function startBlocker(material: string | null, now: Date): Promise<string | null> {
+  async function printerStartBlocker(material: string | null, now: Date): Promise<string | null> {
     const [record, document] = await Promise.all([readPrinter(), filament.read()]);
     const blocker = printerBlocker(buildView(record, now));
     if (blocker) return blocker;
     const spool = buildViews(document).find((item) => item.active);
     if (!spool) return "使用中のスプールが選ばれていません";
     return spool.material === normalizeMaterial(material) ? null : "使用中のスプールの素材がファイルと違います";
+  }
+
+  /** 開始の指示を出せない理由。指示を受け取れるかも確かめる */
+  async function startBlocker(material: string | null, now: Date): Promise<string | null> {
+    const blocker = await printerStartBlocker(material, now);
+    if (blocker) return blocker;
+    return (await receiving(now)) ? null : NOT_RECEIVING_REASON;
   }
 
   async function latest(kind: "start" | "stop", now: Date) {
@@ -50,6 +95,8 @@ export function createCommandStore(
 
   return {
     startBlocker,
+    markSeen,
+    receiving,
     latest,
     lastPrintId: () => lastPrintId(),
 
@@ -118,6 +165,7 @@ export function createCommandStore(
 
     /** 収集が次の指示を受け取る。停止を先に渡す。渡した指示は二度と渡さない */
     async claim(now = new Date()) {
+      await markSeen(now);
       const command = await prisma.printCommand.findFirst({
         where: { status: "pending", expiresAt: { gt: now } },
         orderBy: [{ kind: "desc" }, { id: "asc" }],
@@ -142,7 +190,7 @@ export function createCommandStore(
           ? "指示の期限（2分）が過ぎました"
           : printed > 0
             ? "指示のあとに別の印刷がありました。プレートを確かめてください"
-            : await startBlocker(command.material, now);
+            : await printerStartBlocker(command.material, now);
       const { count } = await prisma.printCommand.updateMany({
         where: { id, status: "claimed" },
         data: blocker ? { status: "failed", message: blocker } : { status: "sending" },

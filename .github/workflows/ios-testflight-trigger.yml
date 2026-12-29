@@ -1,0 +1,22 @@
+name: iOS TestFlight trigger
+
+# 本番デプロイが成功したら ios-testflight.yml を起動する。アプリは本番のWeb版を開くので、Web版を先に出す。
+# workflow_run はdevelopのYAMLで動くため、本体はここに書かず、mainの版を起動する。
+on:
+  workflow_run:
+    workflows: ["Deploy to Production"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: mainの版を起動する
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: gh workflow run ios-testflight.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$SHA"

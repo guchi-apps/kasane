@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { LinkPending } from "./link-pending";
+import { NativePushSync } from "./native-push-sync";
 import { TabBar } from "./tab-bar";
 
 // ログイン後の画面は利用者とDBに依存する。指定しないと、ビルド時の事前描画でページがDBを読みに行く。
@@ -51,6 +52,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6 max-sm:pb-[calc(5rem+env(safe-area-inset-bottom))]">{children}</main>
       <TabBar />
+      <NativePushSync />
     </>
   );
 }

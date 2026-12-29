@@ -8,7 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
-    # 署名するチームは、実機へ入れるときにXcodeで選ぶ
+    # 署名するチームは、実機へ入れるときにXcodeで選ぶ。TestFlightへの配布では、版・ビルド番号とともに
+    # .github/workflows/ios-testflight.yml が渡す
     DEVELOPMENT_TEAM: ""
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
@@ -23,12 +24,19 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.gucchii.sekiso
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    entitlements:
+      path: Sekiso/Sekiso.entitlements
+      properties:
+        # 通知（APNs）。TestFlightへの書き出しでは、Xcodeが production に置き換える
+        aps-environment: development
     info:
       path: Sekiso/Info.plist
       properties:
         CFBundleDisplayName: sekiso
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # 使う暗号はHTTPSだけ（iOS標準）。無いと、配布のたびにApp Store Connectで輸出の質問に答えることになる
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: HeaderBand
         # ヘッダーが濃い色なので、ステータスバーの文字は白
