@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripJpegMetadata } from "./jpeg.ts";
-import { formatMm, groupFits, parseFit, parseResult, ResultError } from "./results.ts";
+import { formatMm, groupFits, parseFit, parseResult, ResultError, parsePrintDate } from "./results.ts";
 
 const segment = (marker: number, body: string) => {
   const data = Buffer.from(body, "latin1");
@@ -72,4 +72,13 @@ test("相手ごとに隙間の小さい順", () => {
   const groups = groupFits([fit("m3 ネジ", 0.2, "just"), fit("M3 ネジ", 0.1, "tight"), fit("M3 ネジ", 0.2, "just"), fit("A", 0, "loose")]);
   assert.deepEqual(groups.map((group) => [group.partner, group.just, group.fits.length]), [["A", [], 1], ["M3 ネジ", [0.2], 3]]);
   assert.deepEqual([formatMm(0.1), formatMm(0.125), formatMm(-0.05), formatMm(8)], ["0.10", "0.125", "-0.05", "8.00"]);
+});
+
+test("印刷日は、実在する今日までの日付だけを受ける", () => {
+  // 日本時間では翌日の 2026-12-29 になる時刻
+  const now = new Date("2026-12-28T16:00:00Z");
+  assert.equal(parsePrintDate("2026-12-29", now).toISOString(), "2026-12-29T03:00:00.000Z");
+  for (const value of ["2026-12-30", "2026-02-30", "1999-12-31", "2026/12/01", "", null]) {
+    assert.throws(() => parsePrintDate(value, now), ResultError);
+  }
 });

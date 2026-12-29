@@ -9,7 +9,17 @@ export default function WorkLoading() {
         <Bone className="h-9 w-40" />
       </div>
       <div className="mt-3 grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Bone className="-mx-4 h-[22rem] rounded-none md:mx-0 md:h-[32rem] md:rounded-xl" />
+        <div className="min-w-0 space-y-3">
+          <Bone className="-mx-4 h-[22rem] rounded-none md:mx-0 md:h-[32rem] md:rounded-xl" />
+          <div className={CARD}>
+            <p className="font-bold">実物の写真</p>
+            <div className="grid grid-cols-3 gap-2 lg:grid-cols-4">
+              {[0, 1, 2].map((photo) => (
+                <Bone key={photo} className="aspect-square" />
+              ))}
+            </div>
+          </div>
+        </div>
         <div className="space-y-3">
           <div className={CARD}>
             {[0, 1, 2, 3, 4].map((row) => (

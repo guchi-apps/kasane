@@ -160,6 +160,8 @@ model Print {
   spoolName String?   @db.VarChar(60)
   /// 差し引きの結果（recorded / duplicate / no_active_spool / invalid）
   deduction String?   @db.VarChar(20)
+  /// 画面で手で登録した印刷。日付だけを持ち（時刻は日本時間の正午）、残量は引かない
+  manual    Boolean   @default(false)
   /// 印刷したファイル。ジョブ名から決められないときは null（画面で選ぶ）
   fileId    Int?
   file      WorkFile? @relation(fields: [fileId], references: [id], onDelete: SetNull)

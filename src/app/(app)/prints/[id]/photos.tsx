@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { MAX_PHOTOS_PER_PRINT } from "@/lib/results/results";
 import { deletePhoto } from "./actions";
 import { shrinkPhoto } from "./shrink-photo";
+import { uploadPhotos } from "../upload-photos";
 
 export function Photos({ printId, photoIds }: { printId: number; photoIds: number[] }) {
   const router = useRouter();
@@ -16,24 +17,14 @@ export function Photos({ printId, photoIds }: { printId: number; photoIds: numbe
     start(async () => {
       let message = files.length > room ? `写真は${MAX_PHOTOS_PER_PRINT}枚までです。先に選んだ${room}枚を追加しました` : null;
       for (const file of files.slice(0, room)) {
-        try {
-          const body = await shrinkPhoto(file).catch(() => null);
-          if (!body) {
-            message = "この写真は読み取れませんでした";
-            continue;
-          }
-          const response = await fetch(`/api/prints/${printId}/photos`, {
-            method: "POST",
-            headers: { "content-type": "image/jpeg" },
-            body,
-          });
-          if (!response.ok) {
-            const result = await response.json().catch(() => null);
-            message = result?.message ?? "写真を保存できませんでした";
-            break;
-          }
-        } catch {
-          message = "写真を送れませんでした。通信を確かめてください";
+        const body = await shrinkPhoto(file).catch(() => null);
+        if (!body) {
+          message = "この写真は読み取れませんでした";
+          continue;
+        }
+        const failed = await uploadPhotos(printId, [body]);
+        if (failed) {
+          message = failed;
           break;
         }
       }

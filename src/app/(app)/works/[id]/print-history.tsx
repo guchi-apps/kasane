@@ -2,7 +2,7 @@ import type { Print, PrintFit } from "@prisma/client";
 import { formatGrams } from "@/lib/filament/format";
 import { formatMm } from "@/lib/results/results";
 import { VerdictTag } from "../../fits/verdict-tag";
-import { formatDateTime } from "../../printer/format";
+import { formatDay } from "../../printer/format";
 import { STATUS } from "../../printer/print-list";
 import { OutcomeTag } from "../../prints/outcome-tag";
 import { IntentLink } from "../../link-pending";
@@ -14,7 +14,7 @@ type HistoryPrint = Print & {
 };
 
 /** この作品のファイルに結び付いた印刷。どの版を、どのフィラメントで刷って、どうだったか */
-export function PrintHistory({ prints, usageKeys, now }: { prints: HistoryPrint[]; usageKeys: Set<string>; now: Date }) {
+export function PrintHistory({ prints, usageKeys }: { prints: HistoryPrint[]; usageKeys: Set<string> }) {
   return (
     <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
       <h2 className="font-bold">
@@ -22,7 +22,7 @@ export function PrintHistory({ prints, usageKeys, now }: { prints: HistoryPrint[
       </h2>
       {prints.length === 0 && (
         <p className="mt-1 text-sm text-slate-600">
-          この作品に結び付いた印刷はまだありません。ホームの「最近の印刷」でファイルを選ぶと、ここに出ます。
+          この作品に結び付いた印刷はまだありません。「印刷を登録」するか、ホームの「最近の印刷」でファイルを選ぶと、ここに出ます。
         </p>
       )}
       <ul className="mt-1 divide-y divide-slate-100">
@@ -49,11 +49,15 @@ export function PrintHistory({ prints, usageKeys, now }: { prints: HistoryPrint[
                       <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${tone}`}>{status}</span>
                     )}
                     <OutcomeTag outcome={print.outcome} />
-                    <span className="text-xs text-slate-600">{formatDateTime(print.endedAt ?? print.startedAt, now)}</span>
+                    <span className="text-xs text-slate-600">{formatDay(print.endedAt ?? print.startedAt)}</span>
+                    {print.manual && (
+                      <span className="rounded-full bg-slate-200 px-3 py-0.5 text-xs font-bold text-slate-700">手で登録</span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-600">
                     {[
-                      print.spoolName ?? "フィラメント不明",
+                      // 手で登録した記録は、フィラメントを持たない
+                      print.manual ? null : (print.spoolName ?? "フィラメント不明"),
                       used && `${formatGrams(print.usedG!)} g${print.estimated ? "（概算）" : ""}`,
                     ]
                       .filter(Boolean)

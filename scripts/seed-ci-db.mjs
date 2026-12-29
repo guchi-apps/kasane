@@ -9,6 +9,9 @@ if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"
   process.exit(1);
 }
 
+const SAMPLE_JPEG =
+  "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL4AKRv/2Q==";
+
 const prisma = new PrismaClient();
 try {
   await prisma.appSetting.upsert({
@@ -112,6 +115,21 @@ try {
     const data = { ...print, fileId: print.id === 3 ? linked.id : null };
     await prisma.print.upsert({ where: { id: print.id }, create: data, update: data });
   }
+  // 手で登録した過去の印刷と、実物の写真（架空。中身は1色の小さなJPEG）
+  const day = new Date("2026-08-15T12:00:00+09:00");
+  const manual = {
+    jobName: "サンプルの箱",
+    status: "finished",
+    startedAt: day,
+    endedAt: day,
+    manual: true,
+    fileId: linked.id,
+    outcome: "success",
+  };
+  await prisma.print.upsert({ where: { id: 5 }, create: { id: 5, ...manual }, update: manual });
+  const photo = Buffer.from(SAMPLE_JPEG, "base64");
+  await prisma.printPhoto.deleteMany({ where: { printId: 5 } });
+  await prisma.printPhoto.create({ data: { printId: 5, data: photo, size: photo.length } });
   // 出来・はめ合いを記録済みの例（架空）。2件目と3件目は未記入のまま残す
   await prisma.print.update({
     where: { id: 1 },

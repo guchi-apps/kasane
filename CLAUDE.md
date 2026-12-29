@@ -69,6 +69,8 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `scripts/sync-github-secrets.sh` でGitHubへ同期する
 - **ログアウト**: `src/lib/auth-signout.ts` の `signOutThisApp()` を使う。引数なしの `signOut()` は、
   同じSupabaseを使う他アプリ・他端末までログアウトさせる
+- **Server Actionをcurlで確かめる**: IDは `.next/**/server-reference-manifest.json` にある。`Next-Action` ヘッダーを
+  付けて画面のURLへmultipartでPOSTし、`0` に引数のJSON（`FormData` は `"$K1"`）、中身は `_1_<項目名>` で送る
 - **開発用ログイン**: `POST /api/dev/login`（`src/lib/dev-login.ts`）。`NODE_ENV=production` または
   `CI_LOGIN_BYPASS_SECRET` が空なら404。手順はREADMEの「開発」
 - **ログイン後の画面**は `src/app/(app)/` に置く。`layout.tsx` の `dynamic = "force-dynamic"` は外さない。
@@ -101,6 +103,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く
+- **手で登録した印刷**（`prints.manual`）: 作品詳細の「印刷を登録」で作る。日付だけを持ち（時刻は日本時間の正午）、
+  残量は引かない。ホームの「最近の印刷」「未記入」には出さない。日付の変更と削除は手の記録に限る
+  （プリンターの記録は差し引きと結び付いている）。履歴の並びは登録順ではなく印刷日
 - **印刷の結果**（`src/app/(app)/prints/`・`src/lib/results/`）: 写真は端末で縮小し、保存の直前にサーバーでも
   `stripJpegMetadata()` を通す（位置情報を消すのを端末任せにしない）。写真はDBに入り、毎日のバックアップ
   30日分にそのまま乗るので、上限（`MAX_TOTAL_PHOTO_BYTES`）を上げるときはVPSの空きも確かめる

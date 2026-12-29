@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { parseWorkFields, WorkError } from "@/lib/works/catalog";
 import { mergeWorks } from "@/lib/works/merge";
+import { isOutcome, parsePrintDate, ResultError } from "@/lib/results/results";
 
 export type ActionState = { error: string | null; done: number };
 
@@ -48,4 +49,46 @@ export async function mergeWork(targetId: number, previous: ActionState, form: F
     if (!Number.isSafeInteger(sourceId) || sourceId <= 0) throw new WorkError("統合する作品を選んでください");
     await mergeWorks(prisma, targetId, sourceId);
   });
+}
+
+/** プリンターが記録しなかった印刷を手で登録する。写真は、返した記録へ画面から送る。フィラメントは引かない */
+export async function registerPrint(workId: number, form: FormData): Promise<{ error: string } | { printId: number }> {
+  try {
+    const current = await getCurrentUser();
+    if (current.status !== "authenticated") {
+      return { error: "ログイン状態を確認できません。画面を読み込み直してください" };
+    }
+    const date = parsePrintDate(form.get("date"), new Date());
+    const outcome = form.get("outcome");
+    const memo = String(form.get("memo") ?? "").trim();
+    if (memo.length > 5000) return { error: "メモは5000文字までです" };
+    const fileId = Number(form.get("fileId"));
+    const file = Number.isSafeInteger(fileId)
+      ? await prisma.workFile.findFirst({ where: { id: fileId, workId }, select: { work: { select: { name: true } } } })
+      : null;
+    if (!file) return { error: "ファイルが見つかりません。画面を読み込み直してください" };
+
+    const [print] = await prisma.$transaction([
+      prisma.print.create({
+        data: {
+          jobName: file.work.name,
+          status: "finished",
+          startedAt: date,
+          endedAt: date,
+          fileId,
+          manual: true,
+          outcome: isOutcome(outcome) ? outcome : null,
+          resultMemo: memo || null,
+        },
+        select: { id: true },
+      }),
+      prisma.work.updateMany({ where: { id: workId, printed: false }, data: { printed: true } }),
+    ]);
+    revalidatePath("/", "layout");
+    return { printId: print.id };
+  } catch (error) {
+    if (error instanceof ResultError) return { error: error.message };
+    console.error("印刷の登録に失敗しました", error);
+    return { error: "登録できませんでした。画面を読み込み直してください" };
+  }
 }

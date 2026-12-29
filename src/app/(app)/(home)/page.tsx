@@ -53,8 +53,8 @@ function workCards(works: Works): WorkCard[] {
   });
 }
 
-// 印刷中の記録は、終わるまで未記入に数えない
-const UNRECORDED = { outcome: null, status: { not: "printing" } };
+// 印刷中の記録は、終わるまで未記入に数えない。手で登録した記録は出来の記入が任意
+const UNRECORDED = { outcome: null, status: { not: "printing" }, manual: false };
 
 export default async function HomePage() {
   // 表示の出し分けはレイアウトが受け持つ。ここではデータを読ませないことだけを担う。

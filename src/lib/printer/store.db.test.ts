@@ -271,3 +271,11 @@ test("断られたら送り直し、届いたか分からなければ送り直�
   await deliver();
   assert.equal(await prisma!.pushSubscription.count(), 0);
 });
+
+test("手で登録した過去の印刷は、最近の印刷に混ぜない", options, async () => {
+  const day = new Date("2026-08-15T12:00:00+09:00");
+  await prisma!.print.create({
+    data: { jobName: "サンプルの箱", status: "finished", startedAt: day, endedAt: day, manual: true },
+  });
+  assert.deepEqual(await printer!.recentPrints(), []);
+});

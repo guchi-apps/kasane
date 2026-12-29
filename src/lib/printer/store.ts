@@ -107,6 +107,8 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
 
     recentPrints: (limit = 10) =>
       prisma.print.findMany({
+        // 手で登録した過去の印刷は「最近の印刷」に混ぜない
+        where: { manual: false },
         orderBy: { id: "desc" },
         take: limit,
         include: { file: { select: { id: true, path: true, workId: true, work: { select: { name: true } } } } },
