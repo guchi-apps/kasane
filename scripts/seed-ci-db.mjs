@@ -106,8 +106,11 @@ try {
     { id: 3, jobName: "サンプル スタンド", status: "finished", startedAt: ago(300), endedAt: ago(212), progress: 100 },
     { id: 4, jobName: "サンプル ケーブルクリップ", status: "printing", startedAt: ago(55), progress: 42 },
   ];
+  // id:3（完了）だけをファイルへ結び付け、ほかは「ファイルを選ぶ」の確認に残す
+  const linked = await prisma.workFile.findUniqueOrThrow({ where: { driveFileId: "seed-2" } });
   for (const print of prints) {
-    await prisma.print.upsert({ where: { id: print.id }, create: print, update: print });
+    const data = { ...print, fileId: print.id === 3 ? linked.id : null };
+    await prisma.print.upsert({ where: { id: print.id }, create: data, update: data });
   }
   const snapshot = {
     state: "printing",

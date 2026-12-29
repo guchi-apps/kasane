@@ -1,5 +1,7 @@
 import type { Print } from "@prisma/client";
+import Link from "next/link";
 import { formatGrams } from "@/lib/filament/format";
+import { FilePicker, type FileGroup } from "./file-picker";
 import { formatDateTime } from "./format";
 
 const STATUS = {
@@ -9,8 +11,22 @@ const STATUS = {
   unknown: ["結果不明", "bg-slate-300"],
 } as const;
 
+type PrintWithFile = Print & {
+  file: { id: number; path: string; workId: number; work: { name: string } } | null;
+};
+
 /** `usageKeys` はいま在庫に残っている自動記録。無ければ、引いた記録は取り消されている */
-export function PrintList({ prints, usageKeys, now }: { prints: Print[]; usageKeys: Set<string>; now: Date }) {
+export function PrintList({
+  prints,
+  usageKeys,
+  files,
+  now,
+}: {
+  prints: PrintWithFile[];
+  usageKeys: Set<string>;
+  files: FileGroup[];
+  now: Date;
+}) {
   return (
     <section>
       <h2 className="font-bold">最近の印刷</h2>
@@ -28,6 +44,14 @@ export function PrintList({ prints, usageKeys, now }: { prints: Print[]; usageKe
                   <span className="shrink-0 text-sm font-bold tabular-nums">{amount(print, usageKeys)}</span>
                 </div>
                 <p className="mt-1 text-xs text-slate-600">{detail(print, now)}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs">
+                  {print.file && (
+                    <Link href={`/works/${print.file.workId}`} className="min-w-0 break-all underline">
+                      {print.file.work.name} / {print.file.path.slice(print.file.path.lastIndexOf("/") + 1)}
+                    </Link>
+                  )}
+                  <FilePicker printId={print.id} fileId={print.fileId} jobName={print.jobName} files={files} />
+                </div>
               </li>
             );
           })}

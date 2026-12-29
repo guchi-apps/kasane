@@ -77,6 +77,8 @@ model WorkFile {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  prints Print[]
+
   @@index([workId])
   @@map("files")
 }
@@ -158,9 +160,13 @@ model Print {
   spoolName String?   @db.VarChar(60)
   /// 差し引きの結果（recorded / duplicate / no_active_spool / invalid）
   deduction String?   @db.VarChar(20)
+  /// 印刷したファイル。ジョブ名から決められないときは null（画面で選ぶ）
+  fileId    Int?
+  file      WorkFile? @relation(fields: [fileId], references: [id], onDelete: SetNull)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
   @@index([status])
+  @@index([fileId])
   @@map("prints")
 }
