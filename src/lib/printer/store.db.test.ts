@@ -21,6 +21,8 @@ const printer = prisma && filament && createPrinterStore(prisma, filament);
 beforeEach(async () => {
   if (!prisma) return;
   await prisma.print.deleteMany();
+  await prisma.workFile.deleteMany();
+  await prisma.work.deleteMany();
   await prisma.filamentSpool.deleteMany();
   await prisma.appSetting.deleteMany();
 });
@@ -103,4 +105,40 @@ test("「取り出した」は完了・停止のときだけ", options, async ()
   assert.equal((await printer!.read())?.acknowledged, true);
   await send("RUNNING", 1);
   assert.equal((await printer!.read())?.acknowledged, false);
+});
+
+const addFile = (workId: number, driveFileId: string, path: string, present = true) =>
+  prisma!.workFile.create({
+    data: { workId, driveFileId, path, type: "3mf", size: 1, modifiedAt: new Date(clock), present },
+  });
+
+test("同じ名前のファイルが1件なら結び付け、画面で選び直せる", options, async () => {
+  const work = await prisma!.work.create({ data: { name: "サンプル" } });
+  const file = await addFile(work.id, "test-1", "サンプル/benchy.gcode.3mf");
+  // ドライブから消えたファイルは候補にしない
+  await addFile(work.id, "test-2", "benchy.stl", false);
+  await send("RUNNING", 10);
+  let [print] = await printer!.recentPrints();
+  assert.equal(print.fileId, file.id);
+  assert.equal(print.file?.work.name, "サンプル");
+
+  await printer!.setFile(print.id, null);
+  // 続きの受信では、解除した結び付けを戻さない
+  await send("RUNNING", 20);
+  [print] = await printer!.recentPrints();
+  assert.equal(print.fileId, null);
+
+  await printer!.setFile(print.id, file.id);
+  await printer!.setFile(print.id, file.id + 1000);
+  [print] = await printer!.recentPrints();
+  assert.equal(print.fileId, file.id);
+});
+
+test("同じ名前のファイルが2件あれば空のまま", options, async () => {
+  const work = await prisma!.work.create({ data: { name: "サンプル" } });
+  await addFile(work.id, "test-1", "benchy.3mf");
+  await addFile(work.id, "test-2", "benchy.stl");
+  await send("RUNNING", 10);
+  const [print] = await printer!.recentPrints();
+  assert.equal(print.fileId, null);
 });

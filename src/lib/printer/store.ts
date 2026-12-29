@@ -10,6 +10,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { recordAutoUsage, type AutoUsageOutcome } from "../filament/ops.ts";
 import type { createFilamentStore } from "../filament/store.ts";
+import { matchFile } from "./match.ts";
 import { planPrint, type PrintPlan } from "./prints.ts";
 import { applyPost, type PrinterPost, type PrinterRecord, type TransitionEvent } from "./state.ts";
 
@@ -76,7 +77,9 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
           });
         }
         if (plan.create) {
-          await tx.print.create({ data: { ...plan.create, status: "printing", startedAt: now } });
+          const files = await tx.workFile.findMany({ where: { present: true }, select: { id: true, path: true } });
+          const fileId = matchFile(plan.create.jobName, files);
+          await tx.print.create({ data: { ...plan.create, fileId, status: "printing", startedAt: now } });
         }
         return { events, filament: outcome };
       });
@@ -91,6 +94,17 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
       });
     },
 
-    recentPrints: (limit = 10) => prisma.print.findMany({ orderBy: { id: "desc" }, take: limit }),
+    recentPrints: (limit = 10) =>
+      prisma.print.findMany({
+        orderBy: { id: "desc" },
+        take: limit,
+        include: { file: { select: { id: true, path: true, workId: true, work: { select: { name: true } } } } },
+      }),
+
+    /** 画面で選び直した結び付けを保存する。null は解除。無い記録・ファイルは何もしない */
+    async setFile(printId: number, fileId: number | null): Promise<void> {
+      if (fileId !== null && !(await prisma.workFile.findUnique({ where: { id: fileId }, select: { id: true } }))) return;
+      await prisma.print.updateMany({ where: { id: printId }, data: { fileId } });
+    },
   };
 }
