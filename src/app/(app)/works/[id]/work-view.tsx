@@ -206,6 +206,7 @@ export function WorkView({
   categories,
   others,
   photos,
+  printed,
   lastPrinted,
   today,
 }: {
@@ -218,6 +219,8 @@ export function WorkView({
   categories: string[];
   others: { id: number; label: string }[];
   photos: WorkPhoto[];
+  /** 見出しの表示。編集欄のチェック（`work.printed`）とは別で、完了した記録があっても true */
+  printed: boolean;
   /** 最後に刷り終えた日（`YYYY-MM-DD`）。記録が無ければ null */
   lastPrinted: string | null;
   today: string;
@@ -233,8 +236,8 @@ export function WorkView({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="min-w-0 text-xl font-bold break-words">{work.name}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={work.printed ? "text-sm font-bold text-teal-700" : "text-sm text-slate-600"}>
-            {work.printed ? "✓ 印刷済み" : "未印刷"}
+          <span className={printed ? "text-sm font-bold text-teal-700" : "text-sm text-slate-600"}>
+            {printed ? "✓ 印刷済み" : "未印刷"}
           </span>
           {lastPrinted && <span className="text-xs text-slate-600">最後の印刷 {lastPrinted}</span>}
           <button type="button" className={BUTTON} onClick={() => setPanel(panel === "edit" ? null : "edit")}>

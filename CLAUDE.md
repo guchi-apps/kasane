@@ -99,8 +99,8 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   含むので、判定に使わない）。
   `work_thumbnails.sourceKey` は元ファイルの印と一致するとは限らない（画像の無い3MFの代わりにSTLを描くと
   `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う。
-  一覧の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（プリンターの記録は `printed` を
-  立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
+  一覧と詳細の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（`isPrinted()`。
+  プリンターの記録は `printed` を立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
 - **worktreeごとの開発用DB**: `sudo` が使えないときは `.env.local` のDB名を `app_sekiso_…` に変え、開発用ユーザーで
   `mysql` から `CREATE DATABASE` してから `pnpm db:migrate:deploy` する（DBが無いままだと `P1010` で失敗する）
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、
@@ -237,7 +237,6 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新
 
 - `release-flow-version.yml` … 公開（issue-deckの公開画面の「公開する」）の版上げ。ファイル名を変えないこと
 - `issue-labels.yml` … 進捗の状態遷移をイベント駆動で報告する
-- `release-develop-to-main.yml` … バージョンbump PRと develop→main のPR作成
 - `version-tag-check.yml` … バージョンの上げ忘れをmain宛PRで落とす。**消さないこと**——
   初回の`main`マージが作った`vX.Y.Z`タグと同じバージョンのまま2回目のリリースを出すと、
   `deploy.yml`のタグ作成が落ちて本番デプロイが止まる（guchi-apps/issue-deck#2378）
