@@ -105,6 +105,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   未取得なら `createdAtOf()` が更新日で代用する。`pickThumbnailSource()` は更新日のまま（表示する版の選び方は別）。
   部品セットは `works.setKey` が同じ作品の組（1作品1セット。ファイルは移さない）。作品を消す・移す処理を足したら、
   残り1点のセットを `dissolveLonely()` で解消する（`src/lib/works/sets.ts`）
+- **作品の仕分け**（`works.keep`・`/works/tidy`）: 使う・しまう・消す。ドライブのファイルは変えず、消すのは利用者が
+  ドライブで行う。3Dデータの置き場所と残し方の判断は [docs/storage.md](docs/storage.md)。作品を一覧に出す画面を
+  足したら、`isHidden()` の作品をふだんは出さない
 - **worktreeごとの開発用DB**: `sudo` が使えないときは `.env.local` のDB名を `app_sekiso_…` に変え、開発用ユーザーで
   `mysql` から `CREATE DATABASE` してから `pnpm db:migrate:deploy` する（DBが無いままだと `P1010` で失敗する）
 - **環境変数の値は1行にする**。デプロイは1行1変数で、値の `\` はエスケープされるため、

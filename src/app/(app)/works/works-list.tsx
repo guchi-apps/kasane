@@ -10,6 +10,7 @@ import {
   type PrintFilter,
   type WorkSort,
 } from "@/lib/works/catalog";
+import { isHidden, KEEPS, type Keep } from "@/lib/works/keep";
 import { IntentLink } from "../link-pending";
 import { saveListQuery, takeListReturn } from "./list-link";
 import { stopDrawing, type DrawJob } from "./render-queue";
@@ -18,6 +19,8 @@ import { WorkThumbnail } from "./work-thumbnail";
 
 export type WorkCard = ListWork & {
   id: number;
+  /** 仕分け。null は未整理 */
+  keep: Keep | null;
   thumbnail: string | null;
   /** 画像が無い・古いときに、ブラウザで描くファイル。描けなければ null */
   draw: (DrawJob & { redraw: boolean }) | null;
@@ -69,6 +72,12 @@ const NewTag = () => (
   <span className="rounded-md bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">最新</span>
 );
 
+/** 隠している作品を出したときだけ、分類の後ろに仕分けを添える */
+const categoryOf = (work: WorkCard) =>
+  [work.category || NO_CATEGORY, isHidden(work.keep) && KEEPS.find(([keep]) => keep === work.keep)?.[1]]
+    .filter(Boolean)
+    .join("・");
+
 // 見出し行と各行で列を揃える。広い画面だけで使う
 const COLUMNS = "lg:grid-cols-[3.5rem_minmax(0,1fr)_9rem_5rem_6rem_3.5rem_6rem_5.5rem]";
 
@@ -89,7 +98,7 @@ function WorkRow({ work }: { work: WorkCard }) {
             {work.newest && <NewTag />}
           </p>
           <p className="truncate text-xs text-slate-600 lg:hidden">
-            {work.category || NO_CATEGORY}・作成 {work.created ?? "—"}
+            {categoryOf(work)}・作成 {work.created ?? "—"}
           </p>
           {work.setSize > 0 && <p className="text-xs text-slate-600">⧉ セット {work.setSize}点</p>}
         </div>
@@ -97,7 +106,7 @@ function WorkRow({ work }: { work: WorkCard }) {
           <Printed printed={work.printed} />
           <p>{work.printCount ? `${lastPrinted}・${count}` : "記録なし"}</p>
         </div>
-        <span className="hidden truncate text-slate-600 lg:block">{work.category || NO_CATEGORY}</span>
+        <span className="hidden truncate text-slate-600 lg:block">{categoryOf(work)}</span>
         <span className="hidden lg:block">
           <span className="sr-only">作成日 </span>
           {work.created ?? "—"}
@@ -145,6 +154,11 @@ export function WorksList({
   const category = params.get("category");
   const print = PRINT_FILTERS.find(([value]) => value === params.get("print"))?.[0] ?? "all";
 
+  const showHidden = params.get("all") === "1";
+  const hiddenCount = works.filter((work) => isHidden(work.keep)).length;
+  const unsorted = works.filter((work) => work.keep === null).length;
+  const listed = showHidden ? works : works.filter((work) => !isHidden(work.keep));
+
   // 詳細の「‹ 作品一覧」が同じ条件へ戻れるように覚える
   useEffect(() => saveListQuery(params.toString()), [params]);
 
@@ -162,16 +176,23 @@ export function WorksList({
   };
 
   const counts = new Map<string, number>();
-  for (const work of works) counts.set(work.category, (counts.get(work.category) ?? 0) + 1);
+  for (const work of listed) counts.set(work.category, (counts.get(work.category) ?? 0) + 1);
   const categories = [...counts].sort(([a], [b]) => a.localeCompare(b, "ja"));
-  const shown = sortWorks(filterWorks(works, { query, category, print }), sort);
+  const shown = sortWorks(filterWorks(listed, { query, category, print }), sort);
   // ホームを離れたら、描いている途中の読み込みをやめる
   useEffect(() => stopDrawing, []);
 
   return (
     <>
       <div ref={top} className="mt-6 flex scroll-mt-12 flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold">作品</h2>
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h2 className="text-xl font-bold">作品</h2>
+          {works.length > 0 && (
+            <IntentLink href="/works/tidy" className="py-1 text-sm text-blue-700 underline">
+              整理する{unsorted > 0 && `（未整理 ${unsorted}）`}
+            </IntentLink>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1.5 text-sm text-slate-600">
           並び順
@@ -211,7 +232,7 @@ export function WorksList({
           aria-label="作品を検索"
           className="h-11 min-w-48 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base"
         />
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {PRINT_FILTERS.map(([value, text]) => (
             <button
               key={value}
@@ -223,11 +244,21 @@ export function WorksList({
               {text}
             </button>
           ))}
+          {(hiddenCount > 0 || showHidden) && (
+            <button
+              type="button"
+              aria-pressed={showHidden}
+              className={chip(showHidden)}
+              onClick={() => set("all", showHidden ? null : "1")}
+            >
+              しまった作品も出す <span className="text-xs opacity-70">{hiddenCount}</span>
+            </button>
+          )}
         </div>
       </div>
       <div className="-mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-1">
         <button type="button" aria-pressed={category === null} className={chip(category === null)} onClick={() => set("category", null)}>
-          全分類 <span className="text-xs opacity-70">{works.length}</span>
+          全分類 <span className="text-xs opacity-70">{listed.length}</span>
         </button>
         {categories.map(([name, count]) => (
           <button
@@ -286,7 +317,7 @@ export function WorksList({
                 </div>
                 <div className="px-2.5 py-2">
                   <p className="truncate text-sm font-bold">{work.name}</p>
-                  <p className="truncate text-xs text-slate-600">{work.category || NO_CATEGORY}</p>
+                  <p className="truncate text-xs text-slate-600">{categoryOf(work)}</p>
                   <p className="flex justify-between gap-2 text-xs text-slate-600">
                     <span className="truncate">作成 {work.created ?? "—"}</span>
                     <Printed printed={work.printed} />

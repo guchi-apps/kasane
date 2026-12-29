@@ -18,6 +18,7 @@ import {
   VIEWABLE_TYPES,
 } from "@/lib/works/catalog";
 import { formatDate } from "@/lib/filament/format";
+import { keepOf } from "@/lib/works/keep";
 import { UNDATED_LABEL } from "@/lib/results/results";
 import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
@@ -145,6 +146,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
       <WorkView
         workId={id}
         work={{ name, category, purpose, dimensions, buildsUrl, memo, printed }}
+        keep={keepOf(work.keep)}
         files={files}
         initialFileId={viewFile?.id ?? null}
         thumbnailUrl={thumbnailUrl}

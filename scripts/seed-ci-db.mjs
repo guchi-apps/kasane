@@ -72,6 +72,20 @@ try {
     data: { setKey: 1 },
   });
 
+  // 仕分けの確認用（架空）。組立は未整理のまま残し、部品（seed-4）を消す予定にして注意を出す
+  const sorted = [
+    { driveFileId: "seed-5", name: "サンプルの組立", path: "サンプルの組立.sldasm", type: "sldasm", present: true, keep: null },
+    { driveFileId: "seed-6", name: "サンプルの古いフック", path: "サンプル/サンプルの古いフック.stl", type: "stl", present: false, keep: "discard" },
+    { driveFileId: "seed-7", name: "サンプルの台", path: "サンプル/サンプルの台.stl", type: "stl", present: true, keep: "shelved" },
+  ];
+  for (const { name, keep, ...file } of sorted) {
+    if (await prisma.workFile.findUnique({ where: { driveFileId: file.driveFileId } })) continue;
+    const category = file.path.includes("/") ? "サンプル" : "";
+    const data = { ...file, size: 1024, modifiedAt: new Date("2026-01-01"), sliced: false };
+    await prisma.work.create({ data: { name, category, keep, files: { create: data } } });
+  }
+  await prisma.work.updateMany({ where: { files: { some: { driveFileId: "seed-4" } } }, data: { keep: "discard" } });
+
   // 画面確認用のフィラメント（架空）。使用中・計量あり・残りわずか・使い切りの4つの状態を置く
   const spools = [
     { id: "seed-white", name: "サンプル PLA (ホワイト)", material: "PLA", color: "#F4F4F2", tareG: 152 },
