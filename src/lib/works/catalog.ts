@@ -46,15 +46,40 @@ export function pickThumbnailSource<T extends SourceFile>(files: T[]): T | null 
 
 export const sourceKeyOf = (file: Pick<SourceFile, "id" | "md5">) => `${file.id}:${file.md5 ?? ""}`;
 
+type KeyFile = Pick<SourceFile, "id" | "md5">;
+type StoredThumbnail = { sourceKey: string; data: Uint8Array };
+
+/**
+ * ブラウザが描いた画像に付ける印。元ファイルと別のファイル（画像の無い3MFに対するSTL）を描いたときは、
+ * 描いた側も含める（`sourceKey` 列は64文字までなので、md5は先頭だけ）。
+ */
+export const renderedKeyOf = (source: KeyFile, drawn: KeyFile) =>
+  drawn.id === source.id
+    ? sourceKeyOf(source)
+    : `${sourceKeyOf(source)}|${drawn.id}:${(drawn.md5 ?? "").slice(0, 8)}`;
+
+/** 保存してある画像（画像なしの記録も含む）が、今の元ファイルに対するものか。 */
+export const isStoredFor = (storedKey: string, source: KeyFile) =>
+  storedKey === sourceKeyOf(source) || storedKey.startsWith(`${sourceKeyOf(source)}|`);
+
+/** 描き直さなくてよい画像があるか。3MFの中の画像は、表示ファイルが変わっても使い続ける。 */
+export const isThumbnailCurrent = (source: KeyFile, drawn: KeyFile, stored: StoredThumbnail | null) =>
+  stored !== null &&
+  stored.data.length > 0 &&
+  (stored.sourceKey === sourceKeyOf(source) || stored.sourceKey === renderedKeyOf(source, drawn));
+
 /**
  * ブラウザが描いた画像を保存してよいか。3MFは、中に画像が無いと確かめて記録した後だけ
  * （読み取りに失敗しただけのときは、次の表示で3MFを読み直せるように保存しない）。
  */
 export function acceptsRendered(
   source: Pick<SourceFile, "id" | "md5" | "type">,
-  stored: { sourceKey: string; data: Uint8Array } | null,
+  drawn: KeyFile,
+  stored: StoredThumbnail | null,
 ): boolean {
-  if (stored?.sourceKey === sourceKeyOf(source)) return stored.data.length === 0;
+  if (stored && isStoredFor(stored.sourceKey, source)) {
+    return stored.data.length === 0 || !isThumbnailCurrent(source, drawn, stored);
+  }
   return source.type !== "3mf";
 }
 

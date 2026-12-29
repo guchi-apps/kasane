@@ -128,8 +128,11 @@ test("同じ名前のファイルが1件なら結び付け、画面で選び直�
   [print] = await printer!.recentPrints();
   assert.equal(print.fileId, null);
 
-  await printer!.setFile(print.id, file.id);
-  await printer!.setFile(print.id, file.id + 1000);
+  assert.equal(await printer!.setFile(print.id, file.id), true);
+  // 同じ値の保存は成功、無いファイル・記録は失敗
+  assert.equal(await printer!.setFile(print.id, file.id), true);
+  assert.equal(await printer!.setFile(print.id, file.id + 1000), false);
+  assert.equal(await printer!.setFile(print.id + 1000, null), false);
   [print] = await printer!.recentPrints();
   assert.equal(print.fileId, file.id);
 });

@@ -3,6 +3,10 @@ import { test } from "node:test";
 import { listZipEntries } from "../drive/zip-entries.ts";
 import {
   acceptsRendered,
+  isStoredFor,
+  isThumbnailCurrent,
+  renderedKeyOf,
+  sourceKeyOf,
   filterWorks,
   mergeFields,
   parseWorkFields,
@@ -45,14 +49,32 @@ test("描いた画像は、3MFに画像が無いと確かめた後か、STLが�
   const source = { id: 1, md5: "new" };
   const stored = (sourceKey: string, length: number) => ({ sourceKey, data: new Uint8Array(length) });
   const threeMf = { ...source, type: "3mf" };
-  assert.equal(acceptsRendered(threeMf, null), false);
-  assert.equal(acceptsRendered(threeMf, stored("1:old", 0)), false);
-  assert.equal(acceptsRendered(threeMf, stored("1:new", 0)), true);
-  assert.equal(acceptsRendered(threeMf, stored("1:new", 1)), false);
+  assert.equal(acceptsRendered(threeMf, threeMf, null), false);
+  assert.equal(acceptsRendered(threeMf, threeMf, stored("1:old", 0)), false);
+  assert.equal(acceptsRendered(threeMf, threeMf, stored("1:new", 0)), true);
+  assert.equal(acceptsRendered(threeMf, threeMf, stored("1:new", 1)), false);
   const stl = { ...source, type: "stl" };
-  assert.equal(acceptsRendered(stl, null), true);
-  assert.equal(acceptsRendered(stl, stored("1:old", 1)), true);
-  assert.equal(acceptsRendered(stl, stored("1:new", 1)), false);
+  assert.equal(acceptsRendered(stl, stl, null), true);
+  assert.equal(acceptsRendered(stl, stl, stored("1:old", 1)), true);
+  assert.equal(acceptsRendered(stl, stl, stored("1:new", 1)), false);
+});
+
+test("画像の無い3MFの代わりに描いたSTLが変わったら、描き直す", () => {
+  const threeMf = { id: 1, md5: "a".repeat(32), type: "3mf" };
+  const before = { id: 2, md5: "b".repeat(32) };
+  const after = { id: 2, md5: "c".repeat(32) };
+  const drawn = { sourceKey: renderedKeyOf(threeMf, before), data: new Uint8Array(1) };
+  assert.equal(isStoredFor(drawn.sourceKey, threeMf), true);
+  assert.equal(isThumbnailCurrent(threeMf, before, drawn), true);
+  assert.equal(acceptsRendered(threeMf, before, drawn), false);
+  assert.equal(isThumbnailCurrent(threeMf, after, drawn), false);
+  assert.equal(acceptsRendered(threeMf, after, drawn), true);
+  // 3MFの中の画像は、STLが変わっても描き直さない
+  const embedded = { sourceKey: sourceKeyOf(threeMf), data: new Uint8Array(1) };
+  assert.equal(isThumbnailCurrent(threeMf, after, embedded), true);
+  // 保存先の列は64文字まで
+  const longest = 2147483647;
+  assert.ok(renderedKeyOf({ ...threeMf, id: longest }, { ...before, id: longest - 1 }).length <= 64);
 });
 
 test("3D表示はスライス済みの3MFを後回しにする", () => {

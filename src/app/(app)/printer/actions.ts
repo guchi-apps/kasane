@@ -12,12 +12,14 @@ export async function acknowledgePrint(): Promise<void> {
   revalidatePath("/");
 }
 
-/** 印刷の記録に結び付けるファイルを変える。`fileId` の null は解除 */
+/** 印刷の記録に結び付けるファイルを変える。`fileId` の null は解除。保存できなければ投げる */
 export async function setPrintFile(printId: number, fileId: number | null): Promise<void> {
   const current = await getCurrentUser();
-  if (current.status !== "authenticated") return;
+  if (current.status !== "authenticated") throw new Error("unauthorized");
   const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0;
-  if (!isId(printId) || (fileId !== null && !isId(fileId))) return;
-  await printerStore.setFile(printId, fileId);
+  if (!isId(printId) || (fileId !== null && !isId(fileId))) throw new Error("invalid_id");
+  const saved = await printerStore.setFile(printId, fileId);
+  // 保存できないときも、消えたファイルを候補から外すために読み直す
   revalidatePath("/");
+  if (!saved) throw new Error("not_found");
 }

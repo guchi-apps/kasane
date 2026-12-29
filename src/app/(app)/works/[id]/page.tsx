@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import {
   formatSize,
+  isThumbnailCurrent,
   NO_CATEGORY,
   pickThumbnailSource,
   pickViewFile,
@@ -54,11 +55,10 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   }));
   const viewable = work.files.filter((file) => VIEWABLE_TYPES.includes(file.type));
   const source = pickThumbnailSource(work.files);
-  const stored = source && work.thumbnail?.sourceKey === sourceKeyOf(source) && work.thumbnail.data.length > 0;
   const viewFile = pickViewFile(viewable);
   // 描いたファイルの印を付ける。サーバーは、今の表示ファイルと違う画像を受け取らない
   const thumbnailUrl =
-    source && !stored && viewFile
+    source && viewFile && !isThumbnailCurrent(source, viewFile, work.thumbnail)
       ? `/api/works/${id}/thumbnail?file=${encodeURIComponent(sourceKeyOf(viewFile))}`
       : null;
   const { name, category, purpose, dimensions, buildsUrl, memo, printed } = work;

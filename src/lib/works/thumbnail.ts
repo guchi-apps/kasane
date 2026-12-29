@@ -1,6 +1,6 @@
 // 作品のサムネイル。3MFの中の画像を使い、無ければ詳細画面がブラウザで作った画像を保存する。
 import { prisma } from "@/lib/db";
-import { pickThumbnailSource, sourceKeyOf, type SourceFile } from "./catalog.ts";
+import { isStoredFor, pickThumbnailSource, sourceKeyOf, type SourceFile } from "./catalog.ts";
 import { fileReaderFor, resetFileReader } from "./source.ts";
 import { extract3mfImage } from "./thumbnail-image.ts";
 
@@ -25,7 +25,7 @@ export async function ensureThumbnail(workId: number, files: File[]): Promise<Ui
   const key = sourceKeyOf(file);
   return serially(async () => {
     const row = await prisma.workThumbnail.findUnique({ where: { workId } });
-    if (row?.sourceKey === key) return row.data.length > 0 ? row.data : null;
+    if (row && isStoredFor(row.sourceKey, file)) return row.data.length > 0 ? row.data : null;
     // STLは、詳細画面が描き直した画像を送ってくるまで前の画像を出す
     if (file.type !== "3mf") return row && row.data.length > 0 ? row.data : null;
 

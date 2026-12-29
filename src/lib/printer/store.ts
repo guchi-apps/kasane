@@ -101,10 +101,13 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
         include: { file: { select: { id: true, path: true, workId: true, work: { select: { name: true } } } } },
       }),
 
-    /** 画面で選び直した結び付けを保存する。null は解除。無い記録・ファイルは何もしない */
-    async setFile(printId: number, fileId: number | null): Promise<void> {
-      if (fileId !== null && !(await prisma.workFile.findUnique({ where: { id: fileId }, select: { id: true } }))) return;
-      await prisma.print.updateMany({ where: { id: printId }, data: { fileId } });
+    /** 画面で選び直した結び付けを保存する。null は解除。記録かファイルが無ければ保存せず false */
+    async setFile(printId: number, fileId: number | null): Promise<boolean> {
+      const select = { id: true };
+      if (!(await prisma.print.findUnique({ where: { id: printId }, select }))) return false;
+      if (fileId !== null && !(await prisma.workFile.findUnique({ where: { id: fileId }, select }))) return false;
+      await prisma.print.update({ where: { id: printId }, data: { fileId }, select });
+      return true;
     },
   };
 }
