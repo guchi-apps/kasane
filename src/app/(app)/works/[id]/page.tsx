@@ -19,7 +19,7 @@ import {
   VIEWABLE_TYPES,
 } from "@/lib/works/catalog";
 import { formatDate } from "@/lib/filament/format";
-import { keepOf } from "@/lib/works/keep";
+import { isHidden, keepOf } from "@/lib/works/keep";
 import { UNDATED_LABEL } from "@/lib/results/results";
 import { PrintHistory } from "./print-history";
 import { WorkView } from "./work-view";
@@ -128,6 +128,7 @@ export default async function WorkPage({ params }: PageProps<"/works/[id]">) {
   // 別のセットの作品は、この作品がまだセットに入っていないときだけ選べる（そのセットに加わる）
   const candidates = others
     .filter((other) => other.setKey === null || work.setKey === null)
+    .filter((other) => !isHidden(keepOf(other.keep)))
     .map(partOf)
     .sort((a, b) => b.createdAt - a.createdAt || a.id - b.id);
   const viewable = work.files.filter((file) => VIEWABLE_TYPES.includes(file.type));

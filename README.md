@@ -92,6 +92,16 @@ systemctl --user daemon-reload && systemctl --user enable --now sekiso-printer.s
 journalctl --user -u sekiso-printer.service -f
 ```
 
+導入済みの環境を新しい版へ更新するときは、公開（`main` へのマージ）のあとに次を行う。
+
+```bash
+cd ~/apps/sekiso && git pull --ff-only   # 公開した内容が入るブランチで
+collector/.venv/bin/pip install -r collector/requirements.txt
+# printer.env.example に増えた項目があれば ~/.config/sekiso/printer.env へ足す
+systemctl --user restart sekiso-printer.service
+journalctl --user -u sekiso-printer.service -n 30
+```
+
 テストは `python3 -m unittest discover -s collector`（`paho-mqtt` が無くても動く）。
 
 初回の接続でプリンターの証明書を2つ保存し、以後はその証明書の相手にしか繋がない。
