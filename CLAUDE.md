@@ -95,6 +95,14 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く
+- **印刷の記録とファイルの結び付け**（`src/lib/printer/match.ts`）: 自動で結ぶのは記録を作るときだけ。
+  続きの受信で照合し直すと、画面で選んだ・解除した結果が戻る
+- **印刷の結果**（`src/app/(app)/prints/`・`src/lib/results/`）: 写真は端末で縮小し、保存の直前にサーバーでも
+  `stripJpegMetadata()` を通す（位置情報を消すのを端末任せにしない）。写真はDBに入り、毎日のバックアップ
+  30日分にそのまま乗るので、上限（`MAX_TOTAL_PHOTO_BYTES`）を上げるときはVPSの空きも確かめる
+- **通知**（`src/lib/push/`・`public/sw.js`）: 遷移と同じトランザクションで `print_notices` に足し、応答を返したあとに
+  送る。**二重に届かないことを優先し、送る前に `claimedAt` を付ける。** 届いたか分からない失敗（時間切れ）は
+  送り直さない。通知の種類を足すときは `key` を印刷ごとに一意にする
 - **アイコン**（`public/icon*`・`apple-icon.png`）は暫定。SVGから `rsvg-convert` で書き出している
 
 ## 依存関係の追加
