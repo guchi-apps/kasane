@@ -12,6 +12,7 @@ import { recordAutoUsage, type AutoUsageOutcome } from "../filament/ops.ts";
 import type { createFilamentStore } from "../filament/store.ts";
 import { recordNotices } from "../push/notices.ts";
 import { cleanText } from "../filament/calc.ts";
+import { commandPhase } from "./command.ts";
 import { matchFile } from "./match.ts";
 import { planPrint, type PrintPlan } from "./prints.ts";
 import {
@@ -49,15 +50,16 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
   }
 
   /**
-   * 受信した状態で指示の結果を確かめる。開始は、同じ名前の印刷が始まったら完了。
+   * 受信した状態で指示の結果を確かめる。開始は、開始待ちのあいだに同じ名前の印刷が始まったら完了。
+   * 要確認になった指示は、あとから同じ名前の別の印刷が始まっても変えない。
    * 開始を確かめた指示のファイルを返す（記録へ結ぶ）。
    */
-  async function settleStart(tx: Prisma.TransactionClient, snapshot: Snapshot) {
+  async function settleStart(tx: Prisma.TransactionClient, snapshot: Snapshot, now: Date) {
     if (!isActive(snapshot.state)) return null;
     const open = await tx.printCommand.findMany({ where: { kind: "start", status: { in: ["sending", "sent"] } } });
     let started: { jobName: string; fileId: number | null } | null = null;
     for (const command of open) {
-      if (cleanText(command.jobName, 255) !== snapshot.job.name) continue;
+      if (commandPhase(command, now) !== "starting" || cleanText(command.jobName, 255) !== snapshot.job.name) continue;
       await tx.printCommand.update({ where: { id: command.id }, data: { status: "confirmed" } });
       started = command;
     }
@@ -96,7 +98,7 @@ export function createPrinterStore(prisma: PrismaClient, filament: ReturnType<ty
           );
         }
         if (!post.report || !record.snapshot) return { events, filament: outcome };
-        const started = await settleStart(tx, record.snapshot);
+        const started = await settleStart(tx, record.snapshot, now);
         await settleStop(tx, record.ended);
 
         const open = await tx.print.findFirst({ where: { status: "printing" }, orderBy: { id: "desc" } });

@@ -446,3 +446,29 @@ test("終わり方が分からない停止は要確認のままで、次の印�
   await send("FAILED", 5, { printKey: "" });
   assert.equal((await commands.latest("stop", later(0)))?.phase, "needs_check");
 });
+
+for (const reported of [true, false]) {
+  test(`要確認になった開始は、同じ名前の別の印刷が始まっても完了にしない（報告${reported ? "あり" : "なし"}）`, options, async () => {
+    // 開始待ちは、報告があれば送ってから2分、無ければ指示の期限（2分）からさらに2分
+    const limit = reported ? 122 : 240;
+    for (const [seconds, phase] of [[limit - 1, "done"], [limit, "needs_check"]] as const) {
+      const { commands, request, file } = await idle();
+      const start = await commands.createStart(request, later(0));
+      await commands.claim(later(1));
+      assert.deepEqual(await commands.go(start.id, later(1)), { ok: true });
+      if (reported) await commands.result(start.id, "sent", null, later(2));
+      // 受信は途切れさせない
+      await send("IDLE", 0, { jobKey: null, seconds: 100 });
+      await send("RUNNING", 1, { seconds: seconds - 100 });
+      assert.equal((await commands.latest("start", later(0)))?.phase, phase);
+      // 指示のファイルは名前が違うので、名前の照合では結ばれない
+      const [print] = await printer!.recentPrints();
+      assert.equal(print.fileId, phase === "done" ? file.id : null);
+      await prisma!.print.deleteMany();
+      await prisma!.printCommand.deleteMany();
+      await prisma!.workFile.deleteMany();
+      await prisma!.filamentSpool.deleteMany();
+      await prisma!.appSetting.deleteMany();
+    }
+  });
+}
