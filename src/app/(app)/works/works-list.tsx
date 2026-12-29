@@ -1,9 +1,10 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { filterWorks, NO_CATEGORY, type ListWork, type PrintFilter } from "@/lib/works/catalog";
 import { IntentLink } from "../link-pending";
+import { saveListQuery, takeListReturn } from "./list-link";
 
 export type WorkCard = ListWork & { id: number; thumbnail: string | null };
 
@@ -33,6 +34,14 @@ export function WorksList({ works }: { works: WorkCard[] }) {
   const category = params.get("category");
   const print = PRINT_FILTERS.find(([value]) => value === params.get("print"))?.[0] ?? "all";
 
+  // 詳細の「‹ 作品一覧」が同じ条件へ戻れるように覚える
+  useEffect(() => saveListQuery(params.toString()), [params]);
+
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (takeListReturn()) top.current?.scrollIntoView();
+  }, []);
+
   const set = (key: string, value: string | null) => {
     // 続けて操作すると params は描き直し前の値なので、今のURLから作る
     const next = new URLSearchParams(window.location.search);
@@ -48,7 +57,7 @@ export function WorksList({ works }: { works: WorkCard[] }) {
 
   return (
     <>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div ref={top} className="mt-3 flex scroll-mt-12 flex-wrap items-center gap-2">
         <input
           type="search"
           value={query}
