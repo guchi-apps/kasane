@@ -109,6 +109,8 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う。
   一覧と詳細の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（`isPrinted()`。
   プリンターの記録は `printed` を立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
+- **一覧のフォルダ**（`src/lib/works/folders.ts`）: 分類より下の階層は、ファイルの `path` から組み立てる（DBには持たない）。
+  分類を選んだときだけ出し、検索・印刷の絞り込み中は下の階層もまとめて出す
 - **作成日と部品セット**: 作成日はドライブの `createdTime`（`files.driveCreatedAt`。上書き保存では変わらない）で、
   未取得なら `createdAtOf()` が更新日で代用する。`pickThumbnailSource()` は更新日のまま（表示する版の選び方は別）。
   部品セットは `works.setKey` が同じ作品の組（1作品1セット。ファイルは移さない）。作品を消す・移す処理を足したら、

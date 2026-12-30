@@ -11,6 +11,7 @@ import {
   summarizeFiles,
   thumbnailUrlOf,
 } from "@/lib/works/catalog";
+import { foldersOf } from "@/lib/works/folders";
 import { isHidden, keepOf } from "@/lib/works/keep";
 import { formatDay } from "../printer/format";
 import type { WorkCard } from "./works-list";
@@ -61,6 +62,7 @@ export function workCards(works: Works, now: Date): WorkCard[] {
       name,
       keep: keepOf(work.keep),
       category,
+      folders: foldersOf(category, work.files),
       purpose,
       memo,
       printed: isPrinted(printed, printCount),

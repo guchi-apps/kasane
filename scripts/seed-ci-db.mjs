@@ -129,6 +129,13 @@ try {
   }
   await prisma.work.updateMany({ where: { files: { some: { driveFileId: "seed-4" } } }, data: { keep: "discard" } });
 
+  // 下の階層のフォルダ表示の確認用（架空）
+  const nested = { driveFileId: "seed-9", path: "サンプル/サンプルの小物/ふた/サンプルのふた.stl", type: "stl" };
+  if (!(await prisma.workFile.findUnique({ where: { driveFileId: nested.driveFileId } }))) {
+    const data = { ...nested, size: 1024, modifiedAt: new Date("2026-01-01"), sliced: false };
+    await prisma.work.create({ data: { name: "サンプルのふた", category: "サンプル", files: { create: data } } });
+  }
+
   // 画面確認用のフィラメント（架空）。使用中・計量あり・残りわずか・使い切りの4つの状態を置く
   const spools = [
     { id: "seed-white", name: "サンプル PLA (ホワイト)", material: "PLA", color: "#F4F4F2", tareG: 152 },
