@@ -63,6 +63,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gucchii.sekiso.ProgressWidget
         TARGETED_DEVICE_FAMILY: "1,2"
+        # 拡張はアプリに埋め込んで配る。アーカイブへ単体でも入ると、書き出せなくなる
+        SKIP_INSTALL: YES
     entitlements:
       path: ProgressWidget/ProgressWidget.entitlements
       properties:
