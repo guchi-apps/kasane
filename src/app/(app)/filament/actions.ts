@@ -34,7 +34,7 @@ async function update(mutate: (document: FilamentDocument) => unknown): Promise<
   } catch (error) {
     return { error: errorMessage(error) };
   }
-  revalidatePath("/filament");
+  revalidatePath("/printer");
   return { error: null };
 }
 
@@ -85,7 +85,7 @@ export async function importFilament(data: string, kurashio: string, commit: boo
       const saved = await filamentStore.read();
       const ids = new Set(document.spools.map((spool) => spool.id));
       rows = compareRemaining({ ...saved, spools: saved.spools.filter((spool) => ids.has(spool.id)) }, response);
-      revalidatePath("/filament");
+      revalidatePath("/printer");
     }
     return { error: null, rows, skipped, imported: commit === true };
   } catch (error) {

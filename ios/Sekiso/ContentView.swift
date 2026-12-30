@@ -6,7 +6,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // ステータスバーの部分はWebのヘッダーと同じ色で塗る。WebViewはその下から始める
+            // ステータスバーの部分はWebの画面の地と同じ色で塗る。WebViewはその下から始める
             Color("HeaderBand").ignoresSafeArea()
 
             // 下端はWeb側が env(safe-area-inset-bottom) で空ける。キーボードの分は避けたままにする
@@ -21,6 +21,11 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             // 別のアプリにいるあいだに回線が戻っていることがある
             if phase == .active, model.failure != nil { model.retry() }
+            if phase == .active { model.appActivated() }
+            if phase != .inactive { WidgetSession.reload() }
+        }
+        .onOpenURL { url in
+            if url == AppConfig.widgetOpenURL { model.openHome() }
         }
     }
 }

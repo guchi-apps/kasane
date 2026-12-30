@@ -77,13 +77,19 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `CI_LOGIN_BYPASS_SECRET` が空なら404。手順はREADMEの「開発」
 - **ログイン後の画面**は `src/app/(app)/` に置く。`layout.tsx` の `dynamic = "force-dynamic"` は外さない。
   レイアウトがCookieを読んでいても、これが無いと `next build` がページを実行してDBへ接続しに行く
+- **メニューと画面の分担**: メニューは「ホーム・作品・プリンター・設定」の4つ（`(app)/tab-bar.tsx`）。操作（停止・取り消し）と
+  エラーの対処は `/printer`、ホームは短い版（`(home)/printer-summary.tsx`・`CommandNotice`）だけを出す。ウィジェットから
+  開くのはホームなので、エラー・未解決の指示（要確認・失敗・期限切れ）・「取り出した」はホームから外さない。
+  `/filament` は `/printer` へ送る（取り込みの `/filament/import` は残っている）
 - **画面の移動**: 画面を足したら同じ場所に `loading.tsx` を置く（無いと、データが揃うまで前の画面で止まって
-  見える）。ホームは `(app)/(home)/` にある（ホームの枠が他の画面に出ないようにするため）。件数で増える一覧の
-  リンクは `link-pending.tsx` の `IntentLink` を使う。ホームの `router.refresh()`（15秒ごと）は見えている
-  リンクの先読みをすべてやり直し、そのたびに `proxy.ts` がSupabaseへ確認しに行く
-- **作品一覧へ戻る**（`works/list-link.tsx`）: 絞り込みはホームのURLに持ち、直前の値をタブ内に覚えて
-  「‹ 作品一覧」の行き先にする。`loading.tsx` のある画面へは、Linkの `#ハッシュ` で目的の位置へ移動できない
-  （Next.js 16は読み込み中の枠に移動先が無いとハッシュを捨てる）。中身の表示後に `scrollIntoView()` する
+  見える）。下に別の画面を持つホームと作品の一覧は `(home)/`・`works/(list)/` に置く（枠が下の画面に出ないようにするため）。
+  件数で増える一覧のリンクは `link-pending.tsx` の `IntentLink` を使う。ホームとプリンターの `router.refresh()`
+  （15秒ごと）は見えているリンクの先読みをすべてやり直し、そのたびに `proxy.ts` がSupabaseへ確認しに行く
+- **作品一覧へ戻る**（`works/list-link.tsx`）: 絞り込みは `/works` のURLに持ち、直前の値をタブ内に覚えて
+  「‹ 作品一覧」の行き先にする
+- **共通の見た目**（`globals.css`）: カードは `rounded-card bg-white`（枠線なし）、副ボタンは `btn-soft`、見出しは
+  `page-title`、浮いたメニューは `glass`。ガラスはメニューだけに使う（カードまで透かすと読みにくい）。地の色
+  `#eef1f5` は `globals.css`・`layout.tsx`・`manifest.ts`・`HeaderBand.colorset` の4か所で揃える
 - **DB**: テーブルを足したら `pnpm db:migrate:dev` でマイグレーションを作り、画面の確認に要るデータを
   `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
 - **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、
@@ -140,7 +146,11 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   決める（元ファイルと結果の両方のmd5を確かめる）。対応素材（`SLICE_MATERIALS`）は `slicer/slicing.py` の
   `FILAMENTS` と揃える。Bambu Studio のコマンドラインは STEP を読めず（`gmsh` で変換）、プレートの種類を指定しないと
   ベッドが35℃になり、`printer_model_id` は空になる（`finish_result()` が書き込む）。画面の無い環境では
-  プレートの画像が付かない
+  プレートの画像が付かない。結果の確認でドライブを一時的に読めないときは、受け口は何も保存せず503を返し、
+  送り直しても通らなければスライサーが失敗を報告する（`running` のまま残さない）。途中で止まったかは、依頼ごとの
+  `slices.heartbeatAt` で判定する（`slicer_seen` は再起動したスライサーも更新するので使えない。空なら古い版なので
+  `LOST_MS`）。応答は別スレッドで送るため、子プロセスの起動に `preexec_fn` を使わない（上限は `prlimit`）。
+  段階を足すときは `SLICE_STAGES` と `slicer/sekiso_slicer.py` を揃える
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く
@@ -161,13 +171,16 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   そのホストで振り分ける（鍵の列は空）。開発ビルドとTestFlightで接続先が違い、URLがその区別を持つ。
   アプリとの受け渡し（`src/lib/push/native.ts` と `ios/Sekiso/PushNotifications.swift`）を変えるときは、
   古い版のアプリからも開かれる（Web版は先に公開される）ので、前の形も受け付ける
+- **iOSのウィジェット**（`ios/ProgressWidget/`・`src/lib/widget/`・`/api/widget/*`）: `status` は `proxy.ts` のログイン確認から
+  除外し、端末ごとの鍵（`widget_tokens`。DBはハッシュだけ）で認証する。**この鍵でできることを、進捗を読むことと自分の失効より
+  増やさない。** 応答の項目は、前の版のアプリからも読まれるので変えない。詳しくは [ios/README.md](ios/README.md)
 - **エラーの説明**（`src/lib/printer/error-guide.ts`）: ホームと通知で同じ表を使う。印刷エラーとHMSは表が別。
   コードの意味は `https://e.bambulab.com/query.php?lang=ja&d=030`（`030` はA1 mini）で確かめて足し、
   **文章は写さず自分の言葉で書く**。他機種の説明は流用しない。確かめられないコードは足さない（コードだけを出す）
 - **アイコン**: 元は `public/sekiso-icon.svg`（積み重なる層）。PNGは角丸を外して書き出し、アルファを落とす
   （READMEの「アイコン」）。差し替えるときはファイル名を変え、`layout.tsx`・`manifest.ts`・`proxy.ts`・`sw.js` も直す
-- **スマホの幅（640px未満）のメニュー**は下のタブ（`(app)/tab-bar.tsx`）で、ヘッダーのリンクは隠す。画面の下へ
-  固定する要素は、タブの高さぶん上げる
+- **スマホの幅（640px未満）のメニュー**は画面の下、広い幅では上に浮く（`(app)/tab-bar.tsx`）。画面の下へ
+  固定する要素は、メニューの高さぶん上げる。はめ合いの画面は無くした（`print_fits` は過去の内容を残すためにある）
 - **iOSアプリ**（`ios/`・[ios/README.md](ios/README.md)）: Web版を開くだけの薄いアプリ。Swiftを変えたら
   `ios/scripts/remote-build-check.sh` でビルドする。`target="_blank"`・ダウンロード・`confirm()`・写真の撮影は、
   WKWebViewではアプリ側の実装が要る。Web側に新しい種類の操作（別スキームなど）を足すときは確かめる。

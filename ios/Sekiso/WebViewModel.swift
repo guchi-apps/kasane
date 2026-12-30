@@ -17,6 +17,7 @@ final class WebViewModel: NSObject, ObservableObject {
     let webView: WKWebView
 
     private let auth = NativeAuth()
+    private let widgetSession = WidgetSession()
     private let pathMonitor = NWPathMonitor()
     private var isNetworkAvailable = true
     private var hasStarted = false
@@ -68,10 +69,27 @@ final class WebViewModel: NSObject, ObservableObject {
 
     private func openFromNotification() {
         guard let url = PushNotifications.shared.takePendingURL() else { return }
+        closeSheets()
+        load(url)
+    }
+
+    /// ウィジェットを押した。起動の途中とホームを開いているときは、そのままでホームになる
+    func openHome() {
+        guard hasStarted else { return }
+        closeSheets()
+        if failure == nil, let url = webView.url, AppConfig.isAppURL(url), url.path == "/" { return }
+        failure = nil
+        load(AppConfig.baseURL)
+    }
+
+    func appActivated() {
+        Task { await widgetSession.appActivated(webView: webView) }
+    }
+
+    private func closeSheets() {
         // 重ねて開いたページ（写真の拡大など）は閉じる。確認のダイアログは、答えを待つWeb側が止まるので閉じない
         let root = webView.window?.rootViewController
         if root?.presentedViewController is UINavigationController { root?.dismiss(animated: false) }
-        load(url)
     }
 
     func retry() {
@@ -212,6 +230,7 @@ extension WebViewModel: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         failure = nil
+        Task { await widgetSession.pageLoaded(in: webView) }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

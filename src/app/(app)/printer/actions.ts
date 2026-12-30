@@ -14,7 +14,7 @@ export async function acknowledgePrint(): Promise<void> {
   const current = await getCurrentUser();
   if (current.status !== "authenticated") return;
   await printerStore.acknowledge();
-  revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 /** 印刷の記録に結び付けるファイルを変える。`fileId` の null は解除。保存できなければ投げる */
@@ -25,7 +25,7 @@ export async function setPrintFile(printId: number, fileId: number | null): Prom
   if (!isId(printId) || (fileId !== null && !isId(fileId))) throw new Error("invalid_id");
   const saved = await printerStore.setFile(printId, fileId);
   // 保存できないときも、消えたファイルを候補から外すために読み直す
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   if (!saved) throw new Error("not_found");
 }
 
@@ -42,7 +42,7 @@ async function requireUser() {
   }
 }
 
-/** 印刷の開始を指示する。成功したらホームへ移る */
+/** 印刷の開始を指示する。成功したらプリンターの画面へ移る */
 export async function startPrint(fileId: number, _previous: string | null, form: FormData): Promise<string | null> {
   try {
     await requireUser();
@@ -70,8 +70,8 @@ export async function startPrint(fileId: number, _previous: string | null, form:
   } catch (error) {
     return failureMessage(error);
   }
-  revalidatePath("/");
-  redirect("/");
+  revalidatePath("/", "layout");
+  redirect("/printer");
 }
 
 /** `printKey` は、確認を出したときに動いていた印刷の番号 */
@@ -81,10 +81,10 @@ export async function stopPrint(printKey: string | null): Promise<string | null>
     await commandStore.createStop(printKey);
   } catch (error) {
     // 印刷が変わっていたら、いまの印刷でやり直せるように画面も新しくする
-    revalidatePath("/");
+    revalidatePath("/", "layout");
     return failureMessage(error);
   }
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return null;
 }
 
@@ -98,7 +98,7 @@ export async function cancelPrintCommand(id: number): Promise<string | null> {
   } catch (error) {
     return failureMessage(error);
   }
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return null;
 }
 
@@ -109,6 +109,6 @@ export async function dismissPrintCommand(id: number): Promise<string | null> {
   } catch (error) {
     return failureMessage(error);
   }
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return null;
 }

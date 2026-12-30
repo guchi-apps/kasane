@@ -22,7 +22,7 @@ export async function DriveImportSection() {
   const last: ImportResult | null = setting ? JSON.parse(setting.value) : null;
 
   return (
-    <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+    <section className="mt-6 rounded-card bg-white p-4">
       <h2 className="font-semibold">Googleドライブの取り込み</h2>
       <p className="mt-1 text-sm text-slate-600">
         {configured

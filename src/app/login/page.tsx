@@ -13,7 +13,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
   return (
     <main className="flex min-h-dvh items-center justify-center p-6">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center">
+      <div className="w-full max-w-sm rounded-card bg-white p-8 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element -- 静的なSVGで、最適化の対象が無い */}
         <img src="/sekiso-icon.svg" alt="" width={80} height={80} className="mx-auto" />
         <h1 className="mt-3 text-2xl font-bold">sekiso</h1>
@@ -34,7 +34,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <form action={`/api/dev/login${nextQuery}`} method="post">
             <button
               type="submit"
-              className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm hover:bg-slate-50"
+              className="mt-3 w-full rounded-lg btn-soft px-4 py-3 text-sm"
             >
               開発用ダミーユーザーでログイン
             </button>

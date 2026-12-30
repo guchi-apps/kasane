@@ -5,7 +5,7 @@ export type WorkPhoto = { id: number; printId: number; caption: string };
 /** この作品の実物の写真。押すと、撮った印刷の記録を開く */
 export function PhotoGallery({ photos, onRegister }: { photos: WorkPhoto[]; onRegister: () => void }) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4">
+    <section className="rounded-card bg-white p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-bold">
           実物の写真 {photos.length > 0 && <span className="text-xs font-normal text-slate-600">{photos.length}枚</span>}

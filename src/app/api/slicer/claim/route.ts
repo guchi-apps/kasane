@@ -7,7 +7,9 @@ import { printerFileName } from "@/lib/printer/command";
 export async function POST(request: NextRequest) {
   const rejected = rejectSlicerRequest(request);
   if (rejected) return rejected;
-  const slice = await sliceStore.claim();
+  const body = (await request.json().catch(() => null)) as { driveReady?: unknown } | null;
+  const driveReady = typeof body?.driveReady === "boolean" ? body.driveReady : null;
+  const slice = await sliceStore.claim(new Date(), driveReady);
   return NextResponse.json({
     job: slice && {
       id: slice.id,

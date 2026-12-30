@@ -4,7 +4,7 @@ export default function SettingsLoading() {
   return (
     <Loading>
       <div className="mx-auto max-w-3xl">
-        <p className="text-xl font-bold">設定</p>
+        <p className="page-title">設定</p>
         {["アカウント", "通知", "ドライブの取り込み", "更新履歴"].map((title) => (
           <div key={title} className={`mt-6 ${CARD}`}>
             <p className="font-semibold">{title}</p>

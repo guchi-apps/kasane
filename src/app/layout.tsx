@@ -16,12 +16,12 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { themeColor: "#0f172a", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#eef1f5", viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ja">
-      <body className="min-h-dvh bg-slate-50 text-slate-900 antialiased">{children}</body>
+      <body className="min-h-dvh bg-canvas text-slate-900 antialiased">{children}</body>
     </html>
   );
 }

@@ -20,7 +20,7 @@ import { PrintForm } from "./print-form";
 
 export const metadata: Metadata = { title: "印刷の確認 | sekiso" };
 
-const PANEL = "rounded-lg border border-slate-200 bg-white p-4";
+const PANEL = "rounded-card bg-white p-4";
 const LIST = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm";
 
 export default async function PrintConfirmPage({ params }: PageProps<"/works/[id]/print/[fileId]">) {
@@ -57,11 +57,11 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
     return (
       <>
         {back}
-        <h1 className="text-xl font-bold">このファイルは印刷できません</h1>
+        <h1 className="page-title">このファイルは印刷できません</h1>
         <p className="mt-2 text-sm">{info}</p>
         {isSliceable(file) && (
           <p className="mt-3 text-sm">
-            <Link href={`/works/${workId}/slice/${file.id}`} className="text-blue-700 underline">
+            <Link href={`/works/${workId}/slice/${file.id}`} className="font-bold text-orange-700">
               スライスし直す
             </Link>
           </p>
@@ -84,7 +84,7 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
     <>
       <AutoRefresh seconds={15} />
       {back}
-      <h1 className="text-xl font-bold">印刷の確認</h1>
+      <h1 className="page-title">印刷の確認</h1>
       <div className="mt-3 grid items-start gap-4 md:grid-cols-2">
         <section className={`${PANEL} min-w-0`}>
           {slice && VIEWABLE_TYPES.includes(file.type) && (
@@ -128,7 +128,7 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
           </dl>
           {slice && (
             <p className="mt-3 text-sm">
-              <Link href={`/works/${workId}/slice/${file.id}`} className="text-blue-700 underline">
+              <Link href={`/works/${workId}/slice/${file.id}`} className="font-bold text-orange-700">
                 設定を変えてスライスし直す
               </Link>
             </p>

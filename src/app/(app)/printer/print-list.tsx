@@ -30,12 +30,12 @@ export function PrintList({
   now: Date;
 }) {
   return (
-    <section>
+    <section className="rounded-card bg-white px-4 pt-4 pb-1">
       <h2 className="font-bold">最近の印刷</h2>
       {prints.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-600">印刷の記録はまだありません。</p>
+        <p className="mt-2 mb-3 text-sm text-slate-600">印刷の記録はまだありません。</p>
       ) : (
-        <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white px-4">
+        <ul className="mt-1 divide-y divide-slate-100">
           {prints.map((print) => (
             <li key={print.id} className="py-3">
               <PrintSummary print={print} usageKeys={usageKeys} now={now} href={`/prints/${print.id}`} />

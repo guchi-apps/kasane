@@ -7,11 +7,11 @@ import { IntentLink } from "../link-pending";
 export function Unrecorded({ prints, total, now }: { prints: Print[]; total: number; now: Date }) {
   if (prints.length === 0) return null;
   return (
-    <section className="rounded-lg border border-amber-300 bg-amber-50 p-4">
+    <section className="rounded-card bg-white p-4">
       <h2 className="font-bold">
         結果が未記入の印刷 <span className="text-xs font-normal text-slate-600">{total}件</span>
       </h2>
-      <ul className="mt-1 divide-y divide-amber-200">
+      <ul className="mt-1 divide-y divide-slate-100">
         {prints.map((print) => {
           const [label] = STATUS[print.status as keyof typeof STATUS] ?? STATUS.unknown;
           return (

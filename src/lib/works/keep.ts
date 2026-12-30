@@ -8,7 +8,7 @@ export const KEEPS: [Keep, string][] = [
   ["discard", "消す"],
 ];
 
-/** ホームの一覧に、ふだんは出さない仕分け */
+/** 作品の一覧に、ふだんは出さない仕分け */
 export const HIDDEN_KEEPS: Keep[] = ["shelved", "discard"];
 
 /** 列は文字列なので、知らない値は未整理として扱う */

@@ -203,7 +203,7 @@ model PrintPhoto {
   @@map("print_photos")
 }
 
-/// はめ合いの結果。1回の印刷に複数残せる。
+/// はめ合いの結果。1回の印刷に複数残せる。画面は無くした（#108）。過去の内容を残すために置いている
 model PrintFit {
   id          Int      @id @default(autoincrement())
   printId     Int
@@ -283,6 +283,10 @@ model Slice {
   requestedAt  DateTime
   claimedAt    DateTime?
   finishedAt   DateTime?
+  /// subpcが知らせた段階（fetching / slicing / saving）。失敗した依頼では、失敗した段階
+  stage        String?   @db.VarChar(8)
+  /// この依頼の処理中に、subpcが最後に応答した時刻。知らせない古い版のスライサーでは空
+  heartbeatAt  DateTime?
 
   @@index([status])
   @@map("slices")
@@ -316,4 +320,19 @@ model PushSubscription {
   updatedAt    DateTime @updatedAt
 
   @@map("push_subscriptions")
+}
+
+/// iOSのウィジェットが進捗を読むための鍵（src/lib/widget/tokens.ts）。鍵そのものは端末だけが持つ。
+model WidgetToken {
+  id         Int      @id @default(autoincrement())
+  /// 鍵のSHA-256
+  tokenHash  String   @unique @db.Char(64)
+  /// 発行したアカウント。許可から外れたら通さない
+  email      String   @db.VarChar(255)
+  createdAt  DateTime
+  /// 最後に使った時刻。1日より細かくは更新しない
+  lastUsedAt DateTime
+
+  @@index([lastUsedAt])
+  @@map("widget_tokens")
 }

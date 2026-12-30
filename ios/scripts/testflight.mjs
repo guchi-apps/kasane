@@ -17,7 +17,7 @@ const BUNDLE_ID = "com.gucchii.sekiso";
 /** 配り終えたコミットに付けるタグ。失敗した配布の変更を次の判定に残すため、付けるのは最後 */
 const TAG_PREFIX = "ios-testflight/";
 /** アプリの中身になるもの。これ以外（Web版・README・scripts）の変更では配らない */
-const APP_PATHS = ["ios/Sekiso", "ios/Sekiso.xcodeproj"];
+const APP_PATHS = ["ios/Sekiso", "ios/ProgressWidget", "ios/Shared", "ios/Sekiso.xcodeproj"];
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 

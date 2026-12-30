@@ -38,7 +38,7 @@ export function Photos({ printId, photoIds }: { printId: number; photoIds: numbe
   };
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4">
+    <section className="rounded-card bg-white p-4">
       <h2 className="font-bold">
         写真{" "}
         <span className="text-xs font-normal text-slate-600">

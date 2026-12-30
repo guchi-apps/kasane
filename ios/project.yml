@@ -17,7 +17,9 @@ targets:
   Sekiso:
     type: application
     platform: iOS
-    sources: [Sekiso]
+    sources: [Sekiso, Shared]
+    dependencies:
+      - target: ProgressWidget
     scheme: {}
     settings:
       base:
@@ -29,6 +31,8 @@ targets:
       properties:
         # 通知（APNs）。TestFlightへの書き出しでは、Xcodeが production に置き換える
         aps-environment: development
+        # ウィジェットへ鍵を渡す（Shared/WidgetTokenStore.swift）。先頭のグループが保存先になる
+        keychain-access-groups: [$(AppIdentifierPrefix)com.gucchii.sekiso.shared]
     info:
       path: Sekiso/Info.plist
       properties:
@@ -39,8 +43,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: HeaderBand
-        # ヘッダーが濃い色なので、ステータスバーの文字は白
-        UIStatusBarStyle: UIStatusBarStyleLightContent
+        # 画面の地が明るい色なので、ステータスバーの文字は黒
+        UIStatusBarStyle: UIStatusBarStyleDarkContent
         UIViewControllerBasedStatusBarAppearance: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad:
@@ -50,3 +54,24 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         # 写真の欄で「写真を撮る」を選ぶと要る。無いとアプリが落ちる
         NSCameraUsageDescription: 印刷結果の写真を撮って記録するために使います
+  # 印刷の進捗のウィジェット（ホーム画面・ロック画面）
+  ProgressWidget:
+    type: app-extension
+    platform: iOS
+    sources: [ProgressWidget, Shared, Sekiso/AppConfig.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gucchii.sekiso.ProgressWidget
+        TARGETED_DEVICE_FAMILY: "1,2"
+    entitlements:
+      path: ProgressWidget/ProgressWidget.entitlements
+      properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)com.gucchii.sekiso.shared]
+    info:
+      path: ProgressWidget/Info.plist
+      properties:
+        CFBundleDisplayName: sekiso
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

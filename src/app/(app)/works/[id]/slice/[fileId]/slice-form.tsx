@@ -26,7 +26,7 @@ export function SliceForm({ workId, fileId, initial, again, disabled }: Props) {
         const data = new FormData(event.currentTarget);
         startTransition(() => action(data));
       }}
-      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm"
+      className="space-y-3 rounded-card bg-white p-4 text-sm"
     >
       <label className="flex items-center gap-3 py-1">
         <input
@@ -75,7 +75,7 @@ export function SliceForm({ workId, fileId, initial, again, disabled }: Props) {
         disabled={disabled || pending}
         className="h-12 w-full rounded-lg bg-slate-900 font-bold text-white disabled:opacity-40"
       >
-        {pending ? "依頼しています…" : again ? "もう一度スライスする" : "スライスする"}
+        {pending ? "依頼しています…" : disabled ? "スライスしている最中です" : again ? "もう一度スライスする" : "スライスする"}
       </button>
     </form>
   );

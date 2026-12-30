@@ -4,6 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { ModelViewer } from "@/components/model-viewer";
 import { NO_CATEGORY, VIEWABLE_TYPES, type WorkFields } from "@/lib/works/catalog";
+import type { SlicePhase } from "@/lib/slice/slice";
 import type { Keep } from "@/lib/works/keep";
 import { IntentLink } from "../../link-pending";
 import { KeepButtons } from "../keep-buttons";
@@ -24,12 +25,22 @@ export type FileRow = {
   printable: boolean;
   /** STL・STEP・未スライスの3MF。「スライスする」を出す */
   sliceable: boolean;
+  /** 画面から頼んだスライスの状態。頼んでいなければ null */
+  slicePhase: SlicePhase | null;
+};
+
+/** 一覧に出すスライスの印。できたものは「印刷する」が出るので付けない */
+const SLICE_BADGES: Partial<Record<SlicePhase, [string, string]>> = {
+  waiting: ["受け取り待ち", "bg-slate-200 text-slate-800"],
+  slicing: ["スライス中", "bg-teal-100 text-teal-900"],
+  failed: ["スライス失敗", "bg-red-100 text-red-800"],
+  lost: ["スライス失敗", "bg-red-100 text-red-800"],
 };
 
 const INPUT = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base";
-const BUTTON = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm disabled:opacity-50";
+const BUTTON = "rounded-lg btn-soft px-4 py-2 text-sm disabled:opacity-50";
 const PRIMARY = "rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50";
-const PANEL = "rounded-lg border border-slate-200 bg-white p-4";
+const PANEL = "rounded-card bg-white p-4";
 const INITIAL: ActionState = { error: null, done: 0 };
 
 function Info({ work }: { work: WorkFields }) {
@@ -50,7 +61,7 @@ function Info({ work }: { work: WorkFields }) {
       <dt className="text-slate-600">3D Builds</dt>
       <dd>
         {work.buildsUrl ? (
-          <a href={work.buildsUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline">
+          <a href={work.buildsUrl} target="_blank" rel="noreferrer" className="font-bold text-orange-700">
             モデルのページを開く ↗
           </a>
         ) : (
@@ -258,7 +269,7 @@ export function WorkView({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="min-w-0 text-xl font-bold break-words">{work.name}</h1>
+        <h1 className="min-w-0 page-title break-words">{work.name}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <span className={printed ? "text-sm font-bold text-teal-700" : "text-sm text-slate-600"}>
             {printed ? "✓ 印刷済み" : "未印刷"}
@@ -276,7 +287,7 @@ export function WorkView({
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <KeepButtons workId={workId} name={work.name} keep={keep} />
         {keep === "discard" && (
-          <IntentLink href="/works/tidy?keep=discard" className="text-sm text-blue-700 underline">
+          <IntentLink href="/works/tidy?keep=discard" className="text-sm font-bold text-orange-700">
             ドライブから消すファイルを見る
           </IntentLink>
         )}
@@ -354,6 +365,7 @@ export function WorkView({
             <ul className="mt-2 divide-y divide-slate-200">
               {listed.map((file) => {
                 const viewable = VIEWABLE_TYPES.includes(file.type);
+                const badge = file.slicePhase && SLICE_BADGES[file.slicePhase];
                 return (
                   <li
                     key={file.id}
@@ -364,6 +376,9 @@ export function WorkView({
                         {file.name}
                         {file.id === newestId && (
                           <span className="ml-2 rounded-md bg-amber-400 px-1.5 py-0.5 font-sans text-xs font-bold">最新</span>
+                        )}
+                        {badge && (
+                          <span className={`ml-2 rounded-md px-1.5 py-0.5 font-sans text-xs font-bold ${badge[1]}`}>{badge[0]}</span>
                         )}
                       </p>
                       <p className="text-xs text-slate-600">

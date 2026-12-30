@@ -23,8 +23,8 @@ const TABS: [Keep | null, string][] = [[null, "未整理"], ...KEEPS];
 
 const LEAD: Record<Keep | "none", string> = {
   none: "「しまう」は一覧から隠すだけで、ファイルはドライブに残ります。もう一度押すと未整理に戻ります。",
-  keep: "ホームの一覧に出す作品です。",
-  shelved: "ホームの一覧から隠している作品です。ファイルはドライブに残っています。",
+  keep: "作品の一覧に出す作品です。",
+  shelved: "作品の一覧から隠している作品です。ファイルはドライブに残っています。",
   discard:
     "sekisoはドライブのファイルを消せません。「ドライブで開く」から、ファイルをゴミ箱へ入れてください。30日以内ならゴミ箱から戻せます。",
 };
@@ -82,7 +82,7 @@ function Row({ work, showFiles, onChange }: { work: TidyWork; showFiles: boolean
                     target="_blank"
                     rel="noreferrer"
                     aria-label={`${file.path} をドライブで開く`}
-                    className="shrink-0 py-2 text-blue-700 underline"
+                    className="shrink-0 py-2 font-bold text-orange-700"
                   >
                     ドライブで開く ↗
                   </a>
@@ -121,7 +121,7 @@ export function TidyList({ works }: { works: TidyWork[] }) {
             type="button"
             aria-pressed={tab === value}
             className={`rounded-full border px-3 py-1.5 text-sm ${
-              tab === value ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white"
+              tab === value ? "border-slate-900 bg-slate-900 text-white" : "border-transparent bg-white"
             }`}
             onClick={() => {
               setHeld([]);
@@ -139,7 +139,7 @@ export function TidyList({ works }: { works: TidyWork[] }) {
       {groups.map(
         ([title, items]) =>
           items.length > 0 && (
-            <section key={title} className="mt-3 overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <section key={title} className="mt-3 overflow-hidden rounded-card bg-white">
               {title && <h2 className="bg-slate-100 px-3 py-2 text-sm font-bold text-slate-600">{title}</h2>}
               <ul className="divide-y divide-slate-200">
                 {items.map((work) => (

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
-import { LOST_MS } from "./slice.ts";
+import { HEARTBEAT_LOST_MS, LOST_MS, slicePhase } from "./slice.ts";
 import { createSliceStore, SliceError } from "./store.ts";
 
 const url = process.env.SLICE_TEST_DATABASE_URL;
@@ -68,6 +68,14 @@ test("依頼は1回だけ渡し、古い番号の報告は受け付けない", o
   assert.equal(again?.md5, null);
 });
 
+test("失敗の報告に置き場所があれば残し、次の依頼で上書きさせる", options, async () => {
+  await store!.request(fileId, OPTIONS, "PLA");
+  const claimed = await store!.claim();
+  await store!.report(claimed!.id, { attempt: 1, ok: false, message: "だめ", driveFileId: "result" });
+  await store!.request(fileId, OPTIONS, "PLA");
+  assert.equal((await store!.claim())?.driveFileId, "result");
+});
+
 test("依頼し直しを読んだ直後に受け取られたら、上書きしない", options, async () => {
   await store!.request(fileId, OPTIONS, "PLA");
   // 依頼し直す側が行を読んでから書くまでの間に、subpcの受け取りを挟む
@@ -85,6 +93,31 @@ test("依頼し直しを読んだ直後に受け取られたら、上書きし�
   await assert.rejects(createSliceStore(racing as unknown as PrismaClient).request(fileId, OPTIONS, "PETG"), SliceError);
   const row = await prisma!.slice.findUniqueOrThrow({ where: { fileId } });
   assert.deepEqual([row.status, row.attempt, row.material], ["running", 1, "PLA"]);
+});
+
+test("処理中の応答は依頼ごとに残り、スライサーが取りに来続けても途切れが分かる", options, async () => {
+  const start = new Date();
+  await store!.request(fileId, OPTIONS, "PLA", start);
+  const claimed = await store!.claim(start, false);
+  assert.equal(await store!.progress(claimed!.id, 1, "slicing", start), true);
+  assert.equal(await store!.progress(claimed!.id, 2, "saving", start), false);
+  assert.deepEqual(await store!.slicer(start), { seenAt: start.getTime(), driveReady: false, busy: true });
+
+  // 再起動したスライサーが次の依頼を取りに来ても、残された依頼の応答は新しくならない
+  const later = new Date(start.getTime() + HEARTBEAT_LOST_MS + 1000);
+  assert.equal(await store!.claim(later, true), null);
+  assert.deepEqual(await store!.slicer(later), { seenAt: later.getTime(), driveReady: true, busy: false });
+  const row = await prisma!.slice.findUniqueOrThrow({ where: { fileId } });
+  assert.deepEqual([row.stage, slicePhase(row, MD5, later)], ["slicing", "lost"]);
+
+  // 依頼し直すと、前の段階と応答を引き継がない
+  await store!.request(fileId, OPTIONS, "PLA", later);
+  const again = await prisma!.slice.findUniqueOrThrow({ where: { fileId } });
+  assert.deepEqual([again.attempt, again.stage, again.heartbeatAt], [2, null, null]);
+
+  // 応答しない古い版が受け取った依頼は、従来の時間で判定する
+  await store!.claim(later);
+  assert.equal((await prisma!.slice.findUniqueOrThrow({ where: { fileId } })).heartbeatAt, null);
 });
 
 test("依頼したあとに元のファイルが変わったら渡さない", options, async () => {

@@ -89,7 +89,7 @@ function Result({ result }: { result: ImportResult }) {
     value === null ? "なし" : `${formatExactGrams(value)} g（${percent}%）`;
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+    <section className="rounded-card bg-white p-3 text-sm">
       <h2 className="font-semibold">
         {result.imported ? "取り込みました" : "取り込む内容"}（{result.rows.filter((row) => row.remainingG !== null).length}本）
       </h2>

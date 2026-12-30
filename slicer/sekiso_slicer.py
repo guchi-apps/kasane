@@ -12,6 +12,7 @@ import logging
 import os
 import shutil
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -25,6 +26,7 @@ DEFAULT_URL = "https://sekiso.gucchii.com"
 DEFAULT_ENV_FILE = "~/.config/sekiso/slicer.env"
 DEFAULT_STUDIO = "~/opt/bambu-studio"
 POLL_INTERVAL = 5
+HEARTBEAT_INTERVAL = 20
 MAX_SOURCE_BYTES = 100 * 1024 * 1024
 
 
@@ -54,8 +56,8 @@ class Api:
         )
         return urllib.request.urlopen(request, timeout=timeout)
 
-    def post(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
-        with self._open(path, body, timeout=90) as response:
+    def post(self, path: str, body: Dict[str, Any], timeout: float = 90) -> Dict[str, Any]:
+        with self._open(path, body, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def download(self, job_id: int, attempt: int, target: str) -> str:
@@ -72,7 +74,48 @@ class Api:
         return digest.hexdigest()
 
 
-def run_job(job: Dict[str, Any], api: Api, drive: Optional[Drive], studio: str, work: str) -> Dict[str, Any]:
+class Progress:
+    """処理の段階を sekiso へ知らせる。段階が変わらなくても20秒ごとに送り、動いていることを伝える。
+
+    送るのは別のスレッドだけなので、送れなくても遅くても、スライスは待たない。
+    """
+
+    def __init__(self, api: Api, job: Dict[str, Any]) -> None:
+        self.stage: Optional[str] = None
+        self._api = api
+        self._job = job
+        self._changed = threading.Event()
+        self._stopped = False
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def __enter__(self) -> "Progress":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self._stopped = True
+        self._changed.set()
+
+    def set(self, stage: str) -> None:
+        self.stage = stage
+        self._changed.set()
+
+    def _run(self) -> None:
+        while True:
+            self._changed.wait(HEARTBEAT_INTERVAL)
+            self._changed.clear()
+            if self._stopped:
+                return
+            try:
+                body = {"attempt": self._job["attempt"], "stage": self.stage}
+                self._api.post(f"/jobs/{self._job['id']}/progress", body, timeout=15)
+            except Exception as error:  # 知らせる処理の失敗で、スライスを止めない
+                LOGGER.warning("進み具合を知らせられませんでした: %s", type(error).__name__)
+
+
+def run_job(
+    job: Dict[str, Any], api: Api, drive: Optional[Drive], studio: str, work: str, progress: Progress
+) -> Dict[str, Any]:
     """1件をスライスしてドライブへ置き、報告する内容を返す。"""
     if drive is None:
         raise slicing.SliceError("subpcのGoogle認証が済んでいません（slicer/auth.py を実行してください）")
@@ -80,12 +123,15 @@ def run_job(job: Dict[str, Any], api: Api, drive: Optional[Drive], studio: str, 
     if not suffix:
         raise slicing.SliceError("この形式はスライスできません")
     source = os.path.join(work, "input" + suffix)
+    progress.set("fetching")
     if api.download(job["id"], job["attempt"], source) != job["md5"]:
         raise slicing.SliceError("ドライブのファイルが、取り込み時と違います。「今すぐ取り込む」を実行してください")
+    progress.set("slicing")
     output, info = slicing.slice_file(
         studio, work, source, job["material"], bool(job["support"]), int(job["count"]), bool(job["orient"]),
         libs=os.environ.get("SLICER_LIBRARY_PATH"), gmsh=os.environ.get("SLICER_GMSH", "gmsh"),
     )
+    progress.set("saving")
     size = os.path.getsize(output)
     file_id = drive.upload(output, size, job["resultName"], job.get("driveFileId"))
     return {"driveFileId": file_id, "md5": slicing.md5_of(output), "size": size, "info": info}
@@ -93,25 +139,37 @@ def run_job(job: Dict[str, Any], api: Api, drive: Optional[Drive], studio: str, 
 
 def handle(job: Dict[str, Any], api: Api, drive: Optional[Drive], studio: str) -> None:
     LOGGER.info("スライスの依頼を受け取りました（%s）", job["id"])
-    work = tempfile.mkdtemp(prefix="sekiso-slice-")
-    try:
-        report: Dict[str, Any] = {"ok": True, **run_job(job, api, drive, studio, work)}
-    except (slicing.SliceError, DriveError) as error:
-        report = {"ok": False, "message": str(error)}
-    except Exception as error:  # 1件の失敗で常駐を止めない
-        LOGGER.error("スライスに失敗しました: %s", type(error).__name__)
-        report = {"ok": False, "message": "subpcでの処理に失敗しました。subpcのログを確かめてください"}
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    report["attempt"] = job["attempt"]
+    # 結果の報告の送り直しが終わるまで、動いていることを知らせ続ける
+    with Progress(api, job) as progress:
+        work = tempfile.mkdtemp(prefix="sekiso-slice-")
+        try:
+            report: Dict[str, Any] = {"ok": True, **run_job(job, api, drive, studio, work, progress)}
+        except (slicing.SliceError, DriveError) as error:
+            report = {"ok": False, "message": str(error)}
+        except Exception as error:  # 1件の失敗で常駐を止めない
+            LOGGER.error("スライスに失敗しました: %s", type(error).__name__)
+            report = {"ok": False, "message": "subpcでの処理に失敗しました。subpcのログを確かめてください"}
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        report.update(attempt=job["attempt"], stage=progress.stage)
+        if not send_report(api, job["id"], report) and report["ok"]:
+            # 成功を受け付けてもらえないまま終えると、画面が「スライス中」のままになる
+            send_report(api, job["id"], {
+                "ok": False, "attempt": job["attempt"], "stage": progress.stage, "driveFileId": report["driveFileId"],
+                "message": "スライス結果を確かめられませんでした。少し待ってからやり直してください",
+            })
+
+
+def send_report(api: Api, job_id: int, report: Dict[str, Any]) -> bool:
     for delay in (0, 5, 30):
         time.sleep(delay)
         try:
-            api.post(f"/jobs/{job['id']}/result", report)
-            LOGGER.info("結果を報告しました（%s: %s）", job["id"], "成功" if report["ok"] else report["message"])
-            return
+            api.post(f"/jobs/{job_id}/result", report)
+            LOGGER.info("結果を報告しました（%s: %s）", job_id, "成功" if report["ok"] else report["message"])
+            return True
         except (urllib.error.URLError, OSError, ValueError) as error:
             LOGGER.warning("結果を報告できませんでした: %s", type(error).__name__)
+    return False
 
 
 def main() -> int:
@@ -135,7 +193,7 @@ def main() -> int:
     failing = False
     while True:
         try:
-            job = api.post("/claim", {}).get("job")
+            job = api.post("/claim", {"driveReady": drive is not None}).get("job")
             failing = False
         except (urllib.error.URLError, OSError, ValueError) as error:
             if not failing:
