@@ -9,7 +9,7 @@ export const LAST_IMPORT_KEY = "drive_import";
 
 export type ImportResult =
   | { ok: true; at: string; added: number; changed: number; missing: number }
-  | { ok: false; at: string; error: string };
+  | { ok: false; at: string; error: string; lastOkAt?: string };
 
 /** 3MFを順に読み、スライス済みかを返す。読めなかったものは null のままにして次の回でやり直す。 */
 async function checkSliced(source: DriveSource, ids: string[], sizes: Map<string, number>) {
@@ -95,6 +95,18 @@ async function importOnce(prisma: PrismaClient, source: DriveSource): Promise<Im
 // 定期実行と画面の操作はモジュールの実体が別になりうるので、実行中の印は globalThis に置く
 const globalForImport = globalThis as unknown as { driveImport?: Promise<ImportResult> };
 
+/** 失敗の結果で上書きしても、最後に成功した日時が残るようにする。 */
+async function lastSuccessAt(prisma: PrismaClient): Promise<string | undefined> {
+  try {
+    const setting = await prisma.appSetting.findUnique({ where: { key: LAST_IMPORT_KEY } });
+    if (!setting) return undefined;
+    const last: ImportResult = JSON.parse(setting.value);
+    return last.ok ? last.at : last.lastOkAt;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 実行中に呼ばれた場合は、その回の結果を返す（二重に走らせない）。 */
 export function runImport(prisma: PrismaClient, source?: DriveSource): Promise<ImportResult> {
   globalForImport.driveImport ??= (async () => {
@@ -109,7 +121,8 @@ export function runImport(prisma: PrismaClient, source?: DriveSource): Promise<I
       const message =
         error instanceof DriveError ? error.message : "取り込みに失敗しました";
       console.error(`[drive-import] ${message} (${error instanceof Error ? error.name : "unknown"})`);
-      result = { ok: false, at: new Date().toISOString(), error: message };
+      const lastOkAt = await lastSuccessAt(prisma);
+      result = { ok: false, at: new Date().toISOString(), error: message, lastOkAt };
     }
     const value = JSON.stringify(result);
     await prisma.appSetting.upsert({

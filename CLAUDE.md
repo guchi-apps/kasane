@@ -94,7 +94,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
 - **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、
   ドライブのAPIはGETだけ）。エラー文言・ログにフォルダID・ファイルID・メールアドレスを出さない。
-  作品名・分類を編集する処理は `nameEdited` / `categoryEdited` を立てる（立てないと次の取り込みで戻る）
+  作品名・分類を編集する処理は `nameEdited` / `categoryEdited` を立てる（立てないと次の取り込みで戻る）。
+  取り込みは作品一覧（`works/drive-import-bar.tsx`）と設定の両方から同じServer Actionを呼ぶ。直前の結果は
+  `app_settings` の `drive_import` に1件だけ持ち、失敗で上書きしても `lastOkAt` で最後の成功日時を残す
 - **制御されたラジオ・チェックボックスを持つフォーム**は `<form action>` に渡さない。React 19は完了後にフォームを
   リセットするので、保存に失敗すると表示だけが前の値へ戻り、state とずれる。`onSubmit` で `preventDefault` し、
   `startTransition` から action を呼ぶ（`result-form.tsx`）
@@ -109,6 +111,8 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `renderedKeyOf()` の形になる）ので、比べるときは `isStoredFor()` / `isThumbnailCurrent()` を使う。
   一覧と詳細の「印刷済み」は `works.printed` か完了した印刷の記録のどちらかがあれば出す（`isPrinted()`。
   プリンターの記録は `printed` を立てないため）。一覧の表示の形はCookie（`works/view.ts`）に持つ
+- **一覧のフォルダ**（`src/lib/works/folders.ts`）: 分類より下の階層は、ファイルの `path` から組み立てる（DBには持たない）。
+  分類を選んだときだけ出し、検索・印刷の絞り込み中は下の階層もまとめて出す
 - **作成日と部品セット**: 作成日はドライブの `createdTime`（`files.driveCreatedAt`。上書き保存では変わらない）で、
   未取得なら `createdAtOf()` が更新日で代用する。`pickThumbnailSource()` は更新日のまま（表示する版の選び方は別）。
   部品セットは `works.setKey` が同じ作品の組（1作品1セット。ファイルは移さない）。作品を消す・移す処理を足したら、

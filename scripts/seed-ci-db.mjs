@@ -129,6 +129,13 @@ try {
   }
   await prisma.work.updateMany({ where: { files: { some: { driveFileId: "seed-4" } } }, data: { keep: "discard" } });
 
+  // 下の階層のフォルダ表示の確認用（架空）
+  const nested = { driveFileId: "seed-9", path: "サンプル/サンプルの小物/ふた/サンプルのふた.stl", type: "stl" };
+  if (!(await prisma.workFile.findUnique({ where: { driveFileId: nested.driveFileId } }))) {
+    const data = { ...nested, size: 1024, modifiedAt: new Date("2026-01-01"), sliced: false };
+    await prisma.work.create({ data: { name: "サンプルのふた", category: "サンプル", files: { create: data } } });
+  }
+
   // 画面確認用のフィラメント（架空）。使用中・計量あり・残りわずか・使い切りの4つの状態を置く
   const spools = [
     { id: "seed-white", name: "サンプル PLA (ホワイト)", material: "PLA", color: "#F4F4F2", tareG: 152 },
@@ -167,6 +174,13 @@ try {
     where: { key: "filament_active_spool" },
     create: { key: "filament_active_spool", value: "seed-white" },
     update: { value: "seed-white" },
+  });
+  // 作品一覧と設定に出す、直前の取り込み結果（架空）
+  const lastImport = JSON.stringify({ ok: true, at: new Date().toISOString(), added: 2, changed: 1, missing: 0 });
+  await prisma.appSetting.upsert({
+    where: { key: "drive_import" },
+    create: { key: "drive_import", value: lastImport },
+    update: { value: lastImport },
   });
   // 画面確認用の印刷の記録と最新の状態（架空）。状態は投入から180秒で「不明」の表示に変わる
   const ago = (minutes) => new Date(Date.now() - minutes * 60_000);

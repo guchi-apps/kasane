@@ -4,6 +4,7 @@ export default function WorksLoading() {
   return (
     <Loading>
       <p className="page-title">作品</p>
+      <Bone className="mt-3 h-14 rounded-card" />
       <Bone className="mt-3 h-11" />
       <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {Array.from({ length: 10 }, (_, card) => (
