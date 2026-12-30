@@ -10,7 +10,8 @@ export async function importFromDrive() {
   const current = await getCurrentUser();
   if (current.status !== "authenticated") return;
   await runImport(prisma);
-  revalidatePath("/settings");
+  // 作品一覧と設定の両方から呼ぶので、全体を描き直す
+  revalidatePath("/", "layout");
 }
 
 /** 登録したすべての端末へ試しに送り、結果の文面を返す */

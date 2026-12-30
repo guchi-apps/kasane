@@ -17,6 +17,7 @@ import { saveListQuery } from "./list-link";
 import { stopDrawing, type DrawJob } from "./render-queue";
 import { SORT_COOKIE, VIEW_COOKIE, type WorksView } from "./view";
 import { WorkThumbnail } from "./work-thumbnail";
+import { DriveImportBar, type DriveStatus } from "./drive-import-bar";
 
 export type WorkCard = ListWork & {
   id: number;
@@ -143,10 +144,12 @@ export function WorksList({
   works,
   initialView,
   initialSort,
+  drive,
 }: {
   works: WorkCard[];
   initialView: WorksView;
   initialSort: WorkSort;
+  drive: DriveStatus;
 }) {
   const view = useSyncExternalStore(subscribe, readView, () => initialView);
   const sort = useSyncExternalStore(subscribe, readSort, () => initialSort);
@@ -205,9 +208,10 @@ export function WorksList({
             </IntentLink>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* スマホ幅でも1段に収める。収まらないほど狭いときだけ折り返す */}
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto">
         <label className="flex items-center gap-1.5 text-sm text-slate-600">
-          並び順
+          <span className="sr-only sm:not-sr-only">並び順</span>
           <select
             value={sort}
             onChange={(event) => saveCookie(SORT_COOKIE, event.target.value)}
@@ -223,7 +227,7 @@ export function WorksList({
               key={value}
               type="button"
               aria-pressed={view === value}
-              className={`px-3 py-1.5 ${view === value ? "bg-slate-900 text-white" : ""}`}
+              className={`px-2.5 py-1.5 sm:px-3 ${view === value ? "bg-slate-900 text-white" : ""}`}
               onClick={() => saveView(value)}
             >
               {text}
@@ -232,6 +236,7 @@ export function WorksList({
         </div>
         </div>
       </div>
+      <DriveImportBar status={drive} />
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input
           type="search"
@@ -329,7 +334,7 @@ export function WorksList({
       {shown.length === 0 && browsed.folders.length > 0 ? null : shown.length === 0 ? (
         <p className="mt-6 text-sm text-slate-600">
           {works.length === 0
-            ? "作品はまだありません。設定の「今すぐ取り込む」でドライブから取り込めます。"
+            ? "作品はまだありません。上の「取り込む」でドライブから取り込めます。"
             : "条件に合う作品はありません。検索の語や絞り込みを変えてください。"}
         </p>
       ) : view === "list" ? (
