@@ -175,6 +175,13 @@ try {
     create: { key: "filament_active_spool", value: "seed-white" },
     update: { value: "seed-white" },
   });
+  // 作品一覧と設定に出す、直前の取り込み結果（架空）
+  const lastImport = JSON.stringify({ ok: true, at: new Date().toISOString(), added: 2, changed: 1, missing: 0 });
+  await prisma.appSetting.upsert({
+    where: { key: "drive_import" },
+    create: { key: "drive_import", value: lastImport },
+    update: { value: lastImport },
+  });
   // 画面確認用の印刷の記録と最新の状態（架空）。状態は投入から180秒で「不明」の表示に変わる
   const ago = (minutes) => new Date(Date.now() - minutes * 60_000);
   const jst = (date) => `${new Date(date.getTime() + 9 * 3_600_000).toISOString().slice(0, 19)}+09:00`;

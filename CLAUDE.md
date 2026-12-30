@@ -94,7 +94,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   `scripts/seed-ci-db.mjs` へ足す。`prisma.config.ts` は本番の配布物に入れない（`dotenv` が無く落ちる）
 - **Googleドライブの取り込み**（`src/lib/drive/`）: ドライブへは書き込まない（権限は `drive.readonly`、
   ドライブのAPIはGETだけ）。エラー文言・ログにフォルダID・ファイルID・メールアドレスを出さない。
-  作品名・分類を編集する処理は `nameEdited` / `categoryEdited` を立てる（立てないと次の取り込みで戻る）
+  作品名・分類を編集する処理は `nameEdited` / `categoryEdited` を立てる（立てないと次の取り込みで戻る）。
+  取り込みは作品一覧（`works/drive-import-bar.tsx`）と設定の両方から同じServer Actionを呼ぶ。直前の結果は
+  `app_settings` の `drive_import` に1件だけ持ち、失敗で上書きしても `lastOkAt` で最後の成功日時を残す
 - **制御されたラジオ・チェックボックスを持つフォーム**は `<form action>` に渡さない。React 19は完了後にフォームを
   リセットするので、保存に失敗すると表示だけが前の値へ戻り、state とずれる。`onSubmit` で `preventDefault` し、
   `startTransition` から action を呼ぶ（`result-form.tsx`）
