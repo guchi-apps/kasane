@@ -10,6 +10,7 @@ import {
   type PrintFilter,
   type WorkSort,
 } from "@/lib/works/catalog";
+import { browseFolder } from "@/lib/works/folders";
 import { isHidden, KEEPS, type Keep } from "@/lib/works/keep";
 import { IntentLink } from "../link-pending";
 import { saveListQuery } from "./list-link";
@@ -21,6 +22,8 @@ export type WorkCard = ListWork & {
   id: number;
   /** 仕分け。null は未整理 */
   keep: Keep | null;
+  /** 分類より下で、ファイルがあるフォルダ。分類の直下は空文字 */
+  folders: string[];
   thumbnail: string | null;
   /** 画像が無い・古いときに、ブラウザで描くファイル。描けなければ null */
   draw: (DrawJob & { redraw: boolean }) | null;
@@ -159,21 +162,35 @@ export function WorksList({
   const unsorted = works.filter((work) => work.keep === null).length;
   const listed = showHidden ? works : works.filter((work) => !isHidden(work.keep));
 
+  // フォルダは分類を選んだときだけ。全分類ではまとめて出す
+  const folder = category === null ? "" : (params.get("folder") ?? "");
+
   // 詳細の「‹ 作品一覧」が同じ条件へ戻れるように覚える
   useEffect(() => saveListQuery(params.toString()), [params]);
 
-  const set = (key: string, value: string | null) => {
-    // 続けて操作すると params は描き直し前の値なので、今のURLから作る
+  // 続けて操作すると params は描き直し前の値なので、今のURLから作る
+  const urlWith = (key: string, value: string | null) => {
     const next = new URLSearchParams(window.location.search);
     if (value === null) next.delete(key);
     else next.set(key, value);
-    window.history.replaceState(null, "", next.size ? `?${next}` : window.location.pathname);
+    // フォルダは分類の下の場所なので、分類を変えたら引き継がない
+    if (key === "category") next.delete("folder");
+    return next.size ? `?${next}` : window.location.pathname;
   };
+  const set = (key: string, value: string | null) => window.history.replaceState(null, "", urlWith(key, value));
+  // フォルダの移動は履歴に積み、ブラウザの「戻る」で上へ戻れるようにする
+  const openFolder = (path: string) => window.history.pushState(null, "", urlWith("folder", path || null));
 
   const counts = new Map<string, number>();
   for (const work of listed) counts.set(work.category, (counts.get(work.category) ?? 0) + 1);
   const categories = [...counts].sort(([a], [b]) => a.localeCompare(b, "ja"));
-  const shown = sortWorks(filterWorks(listed, { query, category, print }), sort);
+  const matched = filterWorks(listed, { query, category, print });
+  const browsed =
+    category === null
+      ? { folders: [], works: matched }
+      : browseFolder(matched, folder, query.trim() !== "" || print !== "all");
+  const shown = sortWorks(browsed.works, sort);
+  const trail = folder ? folder.split("/") : [];
   // 一覧を離れたら、描いている途中の読み込みをやめる
   useEffect(() => stopDrawing, []);
 
@@ -268,7 +285,48 @@ export function WorksList({
         ))}
       </div>
 
-      {shown.length === 0 ? (
+      {trail.length > 0 && (
+        <nav aria-label="フォルダの場所" className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">
+          <button type="button" className="py-1 font-bold text-orange-700" onClick={() => openFolder("")}>
+            ‹ {category || NO_CATEGORY}
+          </button>
+          {trail.map((name, index) => (
+            <span key={index} className="flex items-center gap-x-1">
+              <span aria-hidden className="text-slate-400">/</span>
+              {index === trail.length - 1 ? (
+                <span aria-current="page" className="py-1 font-bold">{name}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="py-1 font-bold text-orange-700"
+                  onClick={() => openFolder(trail.slice(0, index + 1).join("/"))}
+                >
+                  {name}
+                </button>
+              )}
+            </span>
+          ))}
+        </nav>
+      )}
+      {browsed.folders.length > 0 && (
+        <ul aria-label="フォルダ" className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {browsed.folders.map((child) => (
+            <li key={child.path} className="min-w-0">
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded-card bg-white px-3 py-3 text-left text-sm"
+                onClick={() => openFolder(child.path)}
+              >
+                <span aria-hidden>📁</span>
+                <span className="min-w-0 flex-1 truncate font-bold">{child.name}</span>
+                <span className="text-xs text-slate-600">{child.count}点</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {shown.length === 0 && browsed.folders.length > 0 ? null : shown.length === 0 ? (
         <p className="mt-6 text-sm text-slate-600">
           {works.length === 0
             ? "作品はまだありません。設定の「今すぐ取り込む」でドライブから取り込めます。"
