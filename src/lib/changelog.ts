@@ -29,6 +29,13 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.11.1",
+    date: "2026-12-31",
+    changes: [
+      "作品一覧で「戻る」操作をしたあとに、検索欄の表示と実際の検索条件がずれてしまう不具合を直しました。",
+    ],
+  },
+  {
     version: "0.11.0",
     date: "2026-12-30",
     changes: [
