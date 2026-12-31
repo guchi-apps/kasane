@@ -157,6 +157,11 @@ export function WorksList({
   const params = useSearchParams();
   // 入力欄の値はURLの反映を待たない。待つと日本語入力の途中で文字が崩れる
   const [query, setQuery] = useState(params.get("q") ?? "");
+  // 「戻る」やメニューの移動でURLの検索語が変わったら、入力欄も合わせる。params は描き直しが遅れるので、
+  // 今のURLから読む（入力中はすでに同じ値なので、変換中の文字は崩れず、描き直しも増えない）。
+  // リンクでの移動はイベントが無く、URLは描画の後に書き換わるので、エフェクトで取り込む
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setQuery(new URLSearchParams(window.location.search).get("q") ?? ""), [params]);
   const category = params.get("category");
   const print = PRINT_FILTERS.find(([value]) => value === params.get("print"))?.[0] ?? "all";
 
