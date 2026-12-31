@@ -11,7 +11,6 @@ import { commandStore, printerStore } from "@/lib/printer/server";
 import { buildView } from "@/lib/printer/state";
 import { loadPrintTarget, printSource } from "@/lib/slice/target";
 import { isSliceable } from "@/lib/slice/slice";
-import { VIEWABLE_TYPES } from "@/lib/works/catalog";
 import { PrintInfoError } from "@/lib/works/print-info";
 import { AutoRefresh } from "../../../../printer/auto-refresh";
 import { formatAge, formatMinutes } from "../../../../printer/format";
@@ -87,9 +86,16 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
       <h1 className="page-title">印刷の確認</h1>
       <div className="mt-3 grid items-start gap-4 md:grid-cols-2">
         <section className={`${PANEL} min-w-0`}>
-          {slice && VIEWABLE_TYPES.includes(file.type) && (
+          {/* 元のファイルではなくスライス結果を出す。向きの自動調整と配置が反映されている */}
+          {slice && (
             <div className="mb-3 h-64 overflow-hidden rounded-lg">
-              <ModelViewer url={`/api/files/${file.id}`} type={file.type} size={Number(file.size)} thumbnailUrl={null} />
+              <ModelViewer
+                url={`/api/files/${file.id}?sliced=1&v=${info.md5}`}
+                type="3mf"
+                size={info.size}
+                thumbnailUrl={null}
+                plate
+              />
             </div>
           )}
           {info.image && (
@@ -116,13 +122,7 @@ export default async function PrintConfirmPage({ params }: PageProps<"/works/[id
                 <dt className="text-slate-600">プレート</dt>
                 <dd>テクスチャードPEI{slice.bedTemp !== null && `（ベッド ${slice.bedTemp}℃）`}</dd>
                 <dt className="text-slate-600">向き</dt>
-                <dd>
-                  {slice.orient
-                    ? "自動で調整（表示は元のファイルの向きです）"
-                    : VIEWABLE_TYPES.includes(file.type)
-                      ? "元のファイルのまま"
-                      : "元のファイルのまま（この形式は表示できません）"}
-                </dd>
+                <dd>{slice.orient ? "自動で調整" : "元のファイルのまま"}</dd>
               </>
             )}
           </dl>

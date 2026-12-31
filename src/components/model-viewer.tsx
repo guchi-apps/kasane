@@ -35,12 +35,15 @@ export function ModelViewer({
   type,
   size,
   thumbnailUrl,
+  plate = false,
 }: {
   url: string;
   type: string;
   size: number;
   /** 指定すると、表示できた画像を一覧のサムネイルとして送る */
   thumbnailUrl: string | null;
+  /** スライス結果を表示するとき。プレートの上の置いた位置のまま描く */
+  plate?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const scene = useRef<Scene>(null);
@@ -66,7 +69,7 @@ export function ModelViewer({
       signal.throwIfAborted();
       current = createScene(container.current!);
       scene.current = current;
-      setStatus({ kind: "ready", size: current.show(model) });
+      setStatus({ kind: "ready", size: current.show(model, { plate }) });
       if (target) {
         const image = await current.capture();
         if (image) await fetch(target, { method: "POST", body: image }).catch(() => {});
@@ -81,7 +84,7 @@ export function ModelViewer({
       current?.dispose();
       scene.current = null;
     };
-  }, [url, type, attempt]);
+  }, [url, type, attempt, plate]);
 
   return (
     <div className="relative h-full overflow-hidden bg-[#252b33] text-sm text-slate-200">
@@ -113,6 +116,9 @@ export function ModelViewer({
           <p className="pointer-events-none absolute top-3 left-3 font-mono text-xs text-slate-300">
             {[status.size.x, status.size.y, status.size.z].map((value) => value.toFixed(1)).join(" × ")} mm
           </p>
+          {plate && (
+            <p className="pointer-events-none absolute bottom-2 left-3 text-xs text-slate-300">印刷するときの置き方</p>
+          )}
           <div className="absolute top-2 right-2 flex gap-2">
             <button type="button" className={TOOL} onClick={() => scene.current?.fit()}>
               全体表示
