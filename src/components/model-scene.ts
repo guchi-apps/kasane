@@ -1,8 +1,9 @@
 // three.js の場面。造形の座標は Z が上。描き直すのは操作と大きさの変化があったときだけ。
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { unzipSync, zipSync } from "three/examples/jsm/libs/fflate.module.js";
 import { ThreeMFLoader } from "three/examples/jsm/loaders/3MFLoader.js";
+
+import { withoutGcode } from "@/lib/works/without-gcode";
 
 const PLATE = 0x252b33;
 const FILAMENT = 0xf2a516;
@@ -31,19 +32,6 @@ function parseStl(data: ArrayBuffer, signal: AbortSignal): Promise<THREE.Object3
       });
     worker.postMessage(data, [data]);
   });
-}
-
-/** スライス結果の3MFはツールパスが大半を占める。表示に使わないので、展開せずに落とす */
-function withoutGcode(data: ArrayBuffer): ArrayBuffer {
-  let hasGcode = false;
-  const entries = unzipSync(new Uint8Array(data), {
-    filter: (file) => {
-      if (!file.name.endsWith(".gcode")) return true;
-      hasGcode = true;
-      return false;
-    },
-  });
-  return hasGcode ? (zipSync(entries, { level: 0 }).buffer as ArrayBuffer) : data;
 }
 
 export async function parseModel(type: string, data: ArrayBuffer, signal: AbortSignal): Promise<THREE.Object3D> {
