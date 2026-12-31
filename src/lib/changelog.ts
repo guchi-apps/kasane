@@ -29,6 +29,13 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.11.2",
+    date: "2027-01-01",
+    changes: [
+      "印刷の確認画面の3D表示が、スライス結果の向きと配置どおりに表示されるようになりました。実際に印刷される状態をそのまま確認できます。",
+    ],
+  },
+  {
     version: "0.11.1",
     date: "2026-12-31",
     changes: [
