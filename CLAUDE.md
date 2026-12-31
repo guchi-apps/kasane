@@ -154,7 +154,9 @@ pnpm 10系は依存のビルドスクリプトを既定で実行せず、警告�
   送り直しても通らなければスライサーが失敗を報告する（`running` のまま残さない）。途中で止まったかは、依頼ごとの
   `slices.heartbeatAt` で判定する（`slicer_seen` は再起動したスライサーも更新するので使えない。空なら古い版なので
   `LOST_MS`）。応答は別スレッドで送るため、子プロセスの起動に `preexec_fn` を使わない（上限は `prlimit`）。
-  段階を足すときは `SLICE_STAGES` と `slicer/sekiso_slicer.py` を揃える
+  段階を足すときは `SLICE_STAGES` と `slicer/sekiso_slicer.py` を揃える。結果の3MFには、向きの調整と配置を反映した
+  3Dモデルがプレート座標（左手前が原点）で入っているので、印刷の確認は元ファイルではなく結果を表示する
+  （`/api/files/[id]?sliced=1`。PCでスライスして書き出した `.gcode.3mf` はモデルを含むとは限らない）
 - **AIDE向けの読み取り口**（`src/lib/aide-data/`・`/api/internal/printer`・`/api/aide-data/*`）: `proxy.ts` の
   ログイン確認から除外し、`respond()` が `AIDE_DATA_TOKEN` で認証する。**書き込みの口を足さない。** AIDEが
   項目名に依存しているので、名前は変えない。テーブルを足したら `TABLE_EXPOSURE` に、出すか出さない理由を書く

@@ -82,6 +82,7 @@ function zip(files: [string, Buffer][]): Buffer {
   return Buffer.concat([...locals, directory, end]);
 }
 
+/** 箱を起こして（30×10×20mm）180mmのプレートの中央へ置く。向きと配置が表示に出るかを確かめられる */
 export function sample3mf(): Buffer {
   const vertices = VERTICES.map(([x, y, z]) => `<vertex x="${x}" y="${y}" z="${z}"/>`).join("");
   const triangles = TRIANGLES.map(([a, b, c]) => `<triangle v1="${a}" v2="${b}" v3="${c}"/>`).join("");
@@ -102,7 +103,7 @@ export function sample3mf(): Buffer {
     [
       "3D/3dmodel.model",
       xml(
-        `<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model"><mesh><vertices>${vertices}</vertices><triangles>${triangles}</triangles></mesh></object></resources><build><item objectid="1"/></build></model>`,
+        `<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model"><mesh><vertices>${vertices}</vertices><triangles>${triangles}</triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 0 1 0 -1 0 75 95 0"/></build></model>`,
       ),
     ],
     ["Metadata/plate_1.png", samplePng()],

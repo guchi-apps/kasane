@@ -1,10 +1,13 @@
 // three.js の場面。造形の座標は Z が上。描き直すのは操作と大きさの変化があったときだけ。
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { unzipSync, zipSync } from "three/examples/jsm/libs/fflate.module.js";
 import { ThreeMFLoader } from "three/examples/jsm/loaders/3MFLoader.js";
 
 const PLATE = 0x252b33;
 const FILAMENT = 0xf2a516;
+/** A1 mini のプレートの一辺（mm）。3MFの座標は左手前が原点 */
+const PLATE_SIZE = 180;
 
 /** 読めたが画面に出せないときの理由。文言をそのまま利用者に見せる。 */
 export class ModelError extends Error {}
@@ -30,13 +33,26 @@ function parseStl(data: ArrayBuffer, signal: AbortSignal): Promise<THREE.Object3
   });
 }
 
+/** スライス結果の3MFはツールパスが大半を占める。表示に使わないので、展開せずに落とす */
+function withoutGcode(data: ArrayBuffer): ArrayBuffer {
+  let hasGcode = false;
+  const entries = unzipSync(new Uint8Array(data), {
+    filter: (file) => {
+      if (!file.name.endsWith(".gcode")) return true;
+      hasGcode = true;
+      return false;
+    },
+  });
+  return hasGcode ? (zipSync(entries, { level: 0 }).buffer as ArrayBuffer) : data;
+}
+
 export async function parseModel(type: string, data: ArrayBuffer, signal: AbortSignal): Promise<THREE.Object3D> {
   if (type === "stl") return parseStl(data, signal);
   // 3MFの解析はDOMParserを使うためWorkerへ出せない。「解析しています」を描いてから始める
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   signal.throwIfAborted();
   try {
-    return new ThreeMFLoader().parse(data);
+    return new ThreeMFLoader().parse(withoutGcode(data));
   } catch {
     throw new ModelError("ファイルを読み取れません");
   }
@@ -108,23 +124,27 @@ export function createScene(container: HTMLElement) {
   const dimensions = new THREE.Group();
   scene.add(guides, dimensions);
   let radius = 1;
+  const center = new THREE.Vector3();
 
   /** 全体が画面に収まる位置へ戻す。 */
   const fit = () => {
     const half = THREE.MathUtils.degToRad(camera.fov / 2);
     const narrow = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
     const distance = (radius / Math.sin(narrow)) * 1.15;
-    camera.position.set(1, -1.3, 0.9).setLength(distance);
+    camera.position.set(1, -1.3, 0.9).setLength(distance).add(center);
     camera.near = distance / 100;
     camera.far = distance * 20;
     camera.updateProjectionMatrix();
-    controls.target.set(0, 0, 0);
+    controls.target.copy(center);
     controls.update();
     render();
   };
 
-  /** 中心を原点へ置き、床の方眼（10mm）と寸法線を足す。戻り値は幅・奥行き・高さ（mm）。 */
-  const show = (model: THREE.Object3D) => {
+  /**
+   * 中心を原点へ置き、床の方眼（10mm）と寸法線を足す。戻り値は幅・奥行き・高さ（mm）。
+   * `plate` を指定すると、方眼の代わりにプレートと「手前」を描き、プレート全体が入る位置から見る。
+   */
+  const show = (model: THREE.Object3D, { plate = false } = {}) => {
     const material = new THREE.MeshStandardMaterial({
       color: FILAMENT,
       roughness: 0.7,
@@ -143,18 +163,38 @@ export function createScene(container: HTMLElement) {
       throw new ModelError("3Dモデルが入っていないファイルです（スライス結果だけの3MFなど）");
     }
     const size = box.getSize(new THREE.Vector3());
-    model.position.sub(box.getCenter(new THREE.Vector3()));
+    const middle = box.getCenter(new THREE.Vector3());
+    model.position.sub(middle);
     scene.add(model);
-    radius = Math.max(size.length() / 2, 1);
+    const modelRadius = Math.max(size.length() / 2, 1);
+    // プレートの中心（モデルの中心を原点にした座標）
+    const plateCenter = new THREE.Vector3(PLATE_SIZE / 2 - middle.x, PLATE_SIZE / 2 - middle.y, -size.z / 2);
+    radius = plate ? Math.max(modelRadius, PLATE_SIZE * 0.5) : modelRadius;
+    // 高い造形では床が下がるので、見る点も少し下げてプレートの手前が切れないようにする
+    center.set(plate ? plateCenter.x : 0, plate ? plateCenter.y : 0, plate ? -size.z / 4 : 0);
 
     const [x, y, z] = [size.x / 2, size.y / 2, size.z / 2];
-    const cells = Math.min(Math.ceil((Math.max(size.x, size.y) * 1.8) / 10), 100);
+    const cells = plate ? PLATE_SIZE / 10 : Math.min(Math.ceil((Math.max(size.x, size.y) * 1.8) / 10), 100);
     const grid = new THREE.GridHelper(cells * 10, cells, 0x4a5462, 0x3a424d);
     grid.rotation.x = Math.PI / 2;
     grid.position.z = -z - 0.01;
     guides.add(grid);
+    if (plate) {
+      grid.position.set(plateCenter.x, plateCenter.y, -z - 0.01);
+      const half = PLATE_SIZE / 2;
+      const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(
+        ([a, b]) => new THREE.Vector3(plateCenter.x + a, plateCenter.y + b, -z),
+      );
+      const edge = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(corners),
+        new THREE.LineBasicMaterial({ color: 0x8b98aa }),
+      );
+      const front = label("手前", radius * 0.17);
+      front.position.set(plateCenter.x, plateCenter.y - half - radius * 0.08, -z);
+      guides.add(edge, front);
+    }
 
-    const gap = radius * 0.12;
+    const gap = modelRadius * 0.12;
     const v = (a: number, b: number, c: number) => new THREE.Vector3(a, b, c);
     const points = [
       v(-x, -y - gap, -z), v(x, -y - gap, -z),
